@@ -1,0 +1,89 @@
+{
+  "note": "Every environment asset reused from the author's other projects. The source repositories were only read, never changed. GLBs were resized with tools/optimize-models.mjs (512 px WebP textures) and are regraded at load time (src/config/palette.js, KIT_GRADE).",
+  "sources": {
+    "timberlane": {
+      "repository": "jafetmora79-lab/timberlane",
+      "branch": "claude/modest-turing-h58eaw"
+    },
+    "second-hand": {
+      "repository": "jafetmora79-lab/second-hand",
+      "branch": "main"
+    }
+  },
+  "assets": [
+    {
+      "file": "HK_furnace.glb",
+      "source": "timberlane",
+      "path": "assets/house_kit/HK_furnace.glb",
+      "usage": "Iron stove on the back wall, with its fire glow"
+    },
+    {
+      "file": "HK_barrel_crate.glb",
+      "source": "timberlane",
+      "path": "assets/house_kit/HK_barrel_crate.glb",
+      "usage": "Barrels and crates in the corners"
+    },
+    {
+      "file": "HK_lantern.glb",
+      "source": "timberlane",
+      "path": "assets/house_kit/HK_lantern.glb",
+      "usage": "Wall lanterns between the windows"
+    },
+    {
+      "file": "HK_workbench.glb",
+      "source": "timberlane",
+      "path": "assets/house_kit/HK_workbench.glb",
+      "usage": "Side benches in the background"
+    },
+    {
+      "file": "HK_counter.glb",
+      "source": "timberlane",
+      "path": "assets/house_kit/HK_counter.glb",
+      "usage": "Counter against the back wall"
+    },
+    {
+      "file": "beam.glb",
+      "source": "second-hand",
+      "path": "assets/shop/beam.glb",
+      "usage": "Ceiling beams"
+    },
+    {
+      "file": "post.glb",
+      "source": "second-hand",
+      "path": "assets/shop/post.glb",
+      "usage": "Wall posts"
+    },
+    {
+      "file": "shelves.glb",
+      "source": "second-hand",
+      "path": "assets/shop/shelves.glb",
+      "usage": "Toy shelves behind the conveyor"
+    },
+    {
+      "file": "textures/log_bark.png",
+      "source": "second-hand",
+      "path": "assets/shop/log_bark.png",
+      "usage": "Log wall bark"
+    },
+    {
+      "file": "textures/mat_bench.png",
+      "source": "second-hand",
+      "path": "assets/shop/mat_bench.png",
+      "usage": "Surface of the wrapping bench"
+    },
+    {
+      "file": "textures/rug.png",
+      "source": "second-hand",
+      "path": "assets/shop/rug.png",
+      "usage": "Rug on the workshop floor"
+    }
+  ],
+  "ported_code": [
+    {
+      "file": "src/view/logwall.js",
+      "source": "second-hand",
+      "path": "scripts/log_wall.gd",
+      "usage": "Log wall geometry, translated from GDScript"
+    }
+  ]
+}

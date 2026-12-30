@@ -36,7 +36,7 @@ class Game {
     addEventListener('blur', () => this.mode === 'play' && !this.keepRunning && this.pause()); document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode === 'play') this.pause(); this.audio.hold(document.hidden); });
     onModel((id) => { this.snap.forget(`gift:${id}`); this.snap.forget(`dark:${id}`); clearTimeout(this.refresh); });
     Object.keys(MODELS).filter((id) => !MODELS[id].optional).forEach(loadModel);
-    this.stage.go('menu', true); this.menu(); this.last = performance.now(); this.loop = this.loop.bind(this); requestAnimationFrame(this.loop);
+    this.stage.go('menu', true); this.menu(); this.last = performance.now(); requestAnimationFrame((t) => this.loop(t));
   }
   applySettings() { this.audio.apply(); this.stage.motion = this.settings.motion; if (this.stage.quality !== this.settings.quality || !this.qset) { this.qset = true; this.stage.setQuality(this.settings.quality); } Save.saveSettings(this.settings); }
   giftIcon(id, dark) { return this.snap.url(`${dark ? 'dark' : 'gift'}:${id}`, () => { const m = makeModel(GIFTS[id]); m.anim?.({ alert: 0, open: id === 'jack' ? 1 : id === 'umbrella' ? 0.8 : 0, moving: 0, on: 1, spikes: 0, inflate: 0, unwind: 0 }, 1, 0.016, { secured: false, speed: 1 }); return m.root; }, 256, { yaw: 0.42, tilt: 0.22, silhouette: dark }); }
@@ -79,7 +79,7 @@ class Game {
     canvas.onpointerdown = (e) => { canvas.setPointerCapture(e.pointerId); this.show.drag = e.clientX; }; canvas.onpointermove = (e) => { const s = this.show; if (s?.drag !== undefined) { s.yaw -= (e.clientX - s.drag) * 0.012; s.drag = e.clientX; } }; canvas.onpointerup = () => { if (this.show) this.show.drag = undefined; };
   }
   loop(now) {
-    requestAnimationFrame(this.loop); const real = (now - this.last) / 1000; this.last = now; this.step(Math.min(0.05, Math.max(0, real))); }
+    requestAnimationFrame((t) => this.loop(t)); const real = (now - this.last) / 1000; this.last = now; this.step(Math.min(0.05, Math.max(0, real))); }
   step(dt) {
     const live = this.shift || this.demoShift, play = this.mode === 'play';
     if (play) live.update(dt); else if (this.demoShift) { this.demoShift.update(dt); this.bot.update(dt); if (this.demoShift.over) this.demo(this.mode === 'menu' ? undefined : { ...this.save.up }); }

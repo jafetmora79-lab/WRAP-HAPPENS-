@@ -59,7 +59,7 @@ export class UI {
   bind(el, map) { for (const [k, fn] of Object.entries(map)) el.querySelectorAll(`[data-a="${k}"]`).forEach((b) => (b.onclick = () => fn(b))); return el; }
 
   menu(save) {
-    const go = save && (save.night > 1 || save.stats.shifts > 0 || save.completed), el = h(`<div class="menu"><h1><span>Wrap</span><span>Happens!</span></h1><p>Five nights until Christmas.</p><nav>
+    const go = save && (save.night > 1 || save.stats.shifts > 0 || save.tutorial || save.completed), el = h(`<div class="menu"><h1><span>Wrap</span><span>Happens!</span></h1><p>Five nights until Christmas.</p><nav>
       ${go ? `<button class="btn red" data-a="cont" data-focus>Continue <small>${save.completed ? 'Christmas is saved' : `Night ${save.night}, ${NIGHTS[save.night - 1].date}`}</small></button>` : ''}
       <button class="btn ${go ? '' : 'red'}" data-a="new" ${go ? '' : 'data-focus'}>New game</button>${save?.completed ? `<button class="btn green" data-a="endless">Endless shift <small>${save.endlessBest ? `Best: ${save.endlessBest}` : 'Christmas never ends'}</small></button>` : ''}
       <button class="btn" data-a="list">Naughty List</button><button class="btn" data-a="settings">Settings</button></nav></div>`);

@@ -17,7 +17,9 @@ export function install(game) {
     clearBelt() { const s = game.shift; s.spawnT = 1e9; s.eventCd = 1e9; s.intro = []; s.gifts = []; s.stations.forEach((st, i) => Object.assign(st, s.freshStation(i))); s.tape.holder = null; },
     coins(n = 500) { game.save.coins += n; Save.persist(game.save); }, all() { return Object.fromEntries(UPGRADES.map((u) => [u.id, u.max])); },
     /** Advances the game without drawing, for slow software-rendered test machines. */
-    run(sec) { const st = game.stage, r = st.render; st.render = () => {}; for (let t = 0; t < sec; t += 1 / 30) game.step(1 / 30); st.render = r; },
+    run(sec) { api.lazy(); for (let t = 0; t < sec; t += 1 / 30) game.step(1 / 30); },
+    /** Stops drawing (and real-time stepping); draw() renders one frame on demand. */
+    lazy() { if (api.real) return; api.real = game.stage.render.bind(game.stage); game.stage.render = () => {}; game.loop = () => {}; }, draw() { api.lazy(); game.step(0.001); api.real(); },
     screen(o) { return game.floor.screen(o); }, event(id) { game.shift.startEvent(id); }, models: modelIds,
   };
   if (q.has('preview')) {

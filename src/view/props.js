@@ -102,5 +102,9 @@ const MACHINES = {
   golden(g, l) { g.position.set(1.7, 0.1, -1.62); put(g, geo.cyl(0.04, 0.15, 0.2, 10), 'gold', [0, 0.18, 0]); put(g, geo.ball(0.04), 'brass', [0, 0.06, 0]); put(g, geo.torus(0.04, 0.012, 4, 8), 'gold', [0, 0.31, 0]); const h = halo(g, '#ffd76a', 0.5 + l * 0.15, [0, 0.2, 0.05], 0.4); return { update: (dt, t) => (h.material.opacity = 0.3 + 0.15 * Math.sin(t * 3)) }; },
 };
 /** Small model used as the catalogue icon for an upgrade. */
-export function upgradeModel(id) { const g = group(), inner = group(g); MACHINES[id](inner, UP_SHOW[id] || 1, {}); return g; }
+export function upgradeModel(id) {
+  const g = group(), inner = group(g); MACHINES[id](inner, UP_SHOW[id] || 1, {});
+  if (id === 'double') { inner.children.forEach((c, i) => c.position.set(i ? 0.3 : -0.3, 0, 0)); put(g, geo.box(0.42, 0.02, 0.5, 0.005), 'cream', [0, 0.03, 0]); }   // the two folding fingers stand far apart on the bench
+  return g;
+}
 const UP_SHOW = { nimble: 3, tape: 3, paper: 3, restraints: 3, bonus: 4, quality: 3, insurance: 3, overtime: 2 };

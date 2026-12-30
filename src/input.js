@@ -28,7 +28,9 @@ export class Input {
       if (g.station && g.secured) continue;
       const r = Math.max(0.52, Math.max(v.size.x, v.size.y) * 0.6 * (1 + g.pose.inflate * 0.6)); sphere(g.x, g.y + v.size.y * 0.45, g.z, r, { k: 'gift', g }, g.secured ? 0.08 : 0);
     }
-    for (const st of sh.stations) { const p = STATIONS[st.i]; this.at(0.3, P); if (Math.abs(P.x - p.x) < 1.17 && Math.abs(P.z - p.z) < 1.05) { const t = { k: 'station', st }; if ((!filter || filter(t)) && 0.72 < score) { score = 0.72; best = t; } } }
+    for (const st of sh.stations) { const p = STATIONS[st.i]; this.at(0.3, P); if (Math.abs(P.x - p.x) < 1.17 && Math.abs(P.z - p.z) < 1.05) { const t = { k: 'station', st }; if ((!filter || filter(t)) && 0.72 < score) { score = 0.72; best = t; } }
+      const g = sh.stage(st), t = { k: 'station', st }, w = 0.15 + f.stations[st.i].dim.h * 0.5;      // the open flaps themselves can be grabbed too
+      if (g === 'sides' || g === 'ends') { if (!st.flaps.B.on) sphere(p.x, w + 0.35, p.z - 1.0, 0.62, t, -0.15); if (!st.flaps.F.on) sphere(p.x, 0.1, p.z + 1.0, 0.55, t); if (!st.flaps.L.on) sphere(p.x - 1.2, 0.35, p.z, 0.6, t, 0.2); if (!st.flaps.R.on) sphere(p.x + 1.2, 0.35, p.z, 0.6, t, 0.2); } }
     if (sh.stations.some((s) => sh.stage(s) === 'done')) { this.at(0, P); if (Math.abs(P.x - CHUTE.x) < 0.8 && Math.abs(P.z - CHUTE.z) < 0.8 && score > 0.8) { const t = { k: 'chute' }; if (!filter || filter(t)) { score = 0.8; best = t; } } sphere(3.8, 0.45, -0.62, 0.45, { k: 'chute' }); }
     for (const [id, t] of Object.entries(f.tools)) if (t.bin.visible) sphere(TOOL_X[id], 0.28, TOOL_Z - 0.1, 0.4, { k: 'tool', id }, 0.1);
     sphere(BOW_HOME.x, 0.28, BOW_HOME.z - 0.1, 0.42, { k: 'tool', id: 'bow' }, 0.1); if (!sh.tape.holder) sphere(TAPE_HOME.x, 0.3, TAPE_HOME.z - 0.1, 0.4, { k: 'tape' }, 0.12);
@@ -45,7 +47,8 @@ export class Input {
     const m = this.m, dx = e.clientX - m.x, dy = e.clientY - m.y; m.x = e.clientX; m.y = e.clientY; m.nx = (m.x / innerWidth) * 2 - 1; m.ny = -((m.y / innerHeight) * 2 - 1);
     if (!this.enabled || !this.shift) return;
     this.aim(); const prev = this.world.clone(); this.at(0.4, this.world); const c = this.shift.cursor, now = performance.now(); const dt = Math.max(8, now - (this.last || now - 16)); this.last = now;
-    c.x = this.world.x; c.z = this.world.z; c.speed = Math.max(c.speed * 0.7, (this.world.distanceTo(prev) / dt) * 1000); this.floor.ptr.copy(this.at(0.55, P));
+    c.x = this.world.x; c.z = this.world.z; c.speed = Math.min(24, Math.max(c.speed * 0.7, (this.world.distanceTo(prev) / dt) * 1000));   // capped, so a flick is forgotten within half a second
+    this.floor.ptr.copy(this.at(0.55, P));
     const p = this.press; if (!p) return; p.dist += Math.hypot(dx, dy); if (!p.moved && Math.hypot(m.x - p.x, m.y - p.y) > 7) { p.moved = true; this.begin(p); }
     if (p.moved) this.dragging(p);
   }
@@ -65,8 +68,8 @@ export class Input {
     if (t.k === 'tool') { p.kind = 'tool'; return; }
     if (p.had) return;
     if (t.k === 'gift') { if (sh.grab(t.g)) { p.kind = 'gift'; this.held = t.g; this.floor.busy = true; } return; }
-    if (t.k === 'station') { const s = sh.stage(t.st); p.kind = s === 'done' ? 'parcel' : 'paper'; p.st = t.st; }
-    if (t.k === 'tape') { const st = sh.stations.find((s) => sh.stage(s) === 'tape'); if (st) { p.kind = 'paper'; p.st = st; } }
+    if (t.k === 'station') { const s = sh.stage(t.st); p.kind = s === 'done' ? 'parcel' : 'paper'; p.st = t.st; p.began = s; }
+    if (t.k === 'tape') { const st = sh.stations.find((s) => sh.stage(s) === 'tape'); if (st) { p.kind = 'paper'; p.st = st; p.began = 'tape'; } }
   }
   dragging(p) {
     const sh = this.shift, f = this.floor;
@@ -76,13 +79,14 @@ export class Input {
     const st = p.st, stage = sh.stage(st), sv = f.stations[st.i], h = sv.hold, dx = this.m.x - p.ox, dy = this.m.y - p.oy, u = this.scale(st.i), nimble = sh.level('nimble');
     if (!st.gift || st.gift.tween) { p.ox = this.m.x; p.oy = this.m.y; return; }
     if (stage === 'sides' || stage === 'ends') {
-      const legal = (stage === 'sides' ? ['L', 'R'] : ['F', 'B']).filter((s) => !st.flaps[s].on), ax = Math.abs(dx), ay = Math.abs(dy) * 1.25, dir = ax > ay ? (dx > 0 ? 'L' : 'R') : dy < 0 ? 'F' : 'B', side = legal.includes(dir) ? dir : legal[0], k = Math.max(ax, ay) / (u * 0.8);
+      const legal = (stage === 'sides' ? ['L', 'R'] : ['F', 'B']).filter((s) => !st.flaps[s].on), ax = Math.abs(dx), ay = Math.abs(dy) * 1.25, dir = ax > ay ? (dx > 0 ? 'L' : 'R') : dy < 0 ? 'F' : 'B', side = legal.includes(dir) ? dir : p.folded ? null : legal[0], k = Math.max(ax, ay) / (u * 0.8);
+      if (!side) { p.ox = this.m.x; p.oy = this.m.y; return; }       // one swipe, one flap; scrubbing back and forth folds the others
       if (k > 0.12) { h.side = side; h.both = sh.level('double') ? PAIR[side] : null; h.t = clamp(k * 0.62, 0, 0.6); }
-      if (k > 0.78 - nimble * 0.07) { const from = h.t; h.side = null; h.both = null; h.t = 0; sh.fold(st, side, from); p.ox = this.m.x; p.oy = this.m.y; }
-    } else if (stage === 'tape' && !st.taping) {
+      if (k > 0.78 - nimble * 0.07) { const from = h.t; h.side = null; h.both = null; h.t = 0; sh.fold(st, side, from); p.folded = true; p.ox = this.m.x; p.oy = this.m.y; }
+    } else if (stage === 'tape' && !st.taping && p.began === 'tape') {
       if (sh.tape.holder) { if (!p.told) { p.told = true; sh.applyTape(st); } return; }
       const k = Math.hypot(dx, dy) / (u * sv.dim.w * 0.95); h.tape = clamp(k, 0, 1); if (k > 0.72 - sh.level('tape') * 0.12) { sh.applyTape(st, h.tape); h.tape = 0; p.ox = this.m.x; p.oy = this.m.y; }
-    } else if (stage === 'bow') { if (!p.told && Math.hypot(dx, dy) > u * 0.3) { p.told = true; sh.applyBow(st); } }
+    } else if (stage === 'bow') { if (p.began === 'bow' && !p.told && Math.hypot(dx, dy) > u * 0.3) { p.told = true; sh.applyBow(st); } }
     else { p.ox = this.m.x; p.oy = this.m.y; }
   }
   up(e) {
