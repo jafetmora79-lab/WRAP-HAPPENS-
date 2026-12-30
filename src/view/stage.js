@@ -1,0 +1,53 @@
+// Renderer, camera and the fixed first-person framing of the bench.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { LIGHT } from '../config/palette.js';
+import { damp } from '../core/util.js';
+
+const VIEWS = {
+  work: { pos: [0.42, 4.3, 5.2], look: [0.42, 0.1, -0.86], fov: 45, half: 5.0 },
+  menu: { pos: [-1.9, 1.85, 5.3], look: [-2.75, 0.75, -1.6], fov: 44, half: 3.9 },
+  shop: { pos: [0.4, 3.3, 6.6], look: [0.6, 0.35, -1.5], fov: 45, half: 5.2 },
+};
+export class Stage {
+  constructor(canvas) {
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: import.meta.env.DEV, powerPreference: 'high-performance' });
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = LIGHT.exposure;
+    this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#1a1210'); this.scene.fog = new THREE.Fog('#2a1a12', 11, 26);
+    const pm = new THREE.PMREMGenerator(r); this.env = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
+    this.scene.environment = this.env; this.scene.environmentIntensity = LIGHT.env;
+    this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 60);
+    this.pos = new THREE.Vector3(...VIEWS.menu.pos); this.look = new THREE.Vector3(...VIEWS.menu.look); this.fov = VIEWS.menu.fov;
+    this.view = 'menu'; this.shake = 0; this.t = 0; this.sway = { x: 0, y: 0 }; this.motion = true; this.quality = 'high';
+    addEventListener('resize', () => this.resize()); this.resize();
+  }
+  setQuality(q) {
+    this.quality = q; const r = this.renderer;
+    r.setPixelRatio(Math.min(devicePixelRatio, { low: 1, medium: 1.5, high: 2 }[q]));
+    const on = q !== 'low'; if (r.shadowMap.enabled !== on) { r.shadowMap.enabled = on; this.scene.traverse((m) => m.material && [m.material].flat().forEach((x) => (x.needsUpdate = true))); }
+    this.resize();
+  }
+  resize() {
+    const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+  }
+  go(view, instant) { this.view = view; if (instant) { this.pos.set(...VIEWS[view].pos); this.look.set(...VIEWS[view].look); this.snap = true; } }
+  /** Keeps the whole bench in frame on narrow windows by widening the vertical angle. */
+  fovFor(v) {
+    const d = Math.hypot(v.pos[1] - v.look[1], v.pos[2] - v.look[2]), need = THREE.MathUtils.radToDeg(2 * Math.atan(v.half / this.camera.aspect / d));
+    return Math.min(74, Math.max(v.fov, need));
+  }
+  update(dt, mouse) {
+    this.t += dt; const v = VIEWS[this.view], k = this.view === 'work' ? 4 : 2.2;
+    for (const [a, b] of [[this.pos, v.pos], [this.look, v.look]]) { a.x = damp(a.x, b[0], k, dt); a.y = damp(a.y, b[1], k, dt); a.z = damp(a.z, b[2], k, dt); }
+    this.fov = this.snap ? this.fovFor(v) : damp(this.fov, this.fovFor(v), k, dt); this.snap = false;
+    const c = this.camera, m = this.motion ? 1 : 0;
+    this.sway.x = damp(this.sway.x, this.view === 'work' ? 0 : mouse.nx * 0.35 * m, 3, dt); this.sway.y = damp(this.sway.y, this.view === 'work' ? 0 : mouse.ny * 0.16 * m, 3, dt);
+    c.position.copy(this.pos); c.position.x += this.sway.x + (this.view === 'work' ? 0 : Math.sin(this.t * 0.25) * 0.12 * m); c.position.y += this.sway.y;
+    this.shake = Math.max(0, this.shake - dt * 2.2); const s = this.shake ** 2 * 0.12 * m;
+    c.position.x += Math.sin(this.t * 71) * s; c.position.y += Math.sin(this.t * 83) * s;
+    c.lookAt(this.look);
+    if (Math.abs(c.fov - this.fov) > 0.001) { c.fov = this.fov; c.updateProjectionMatrix(); }
+  }
+  render() { this.renderer.render(this.scene, this.camera); }
+}

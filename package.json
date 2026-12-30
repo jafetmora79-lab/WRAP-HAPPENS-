@@ -13,6 +13,8 @@
     "models": "node tools/optimize-models.mjs"
   },
   "dependencies": {
+    "@fontsource/alegreya-sans": "^6.0.2",
+    "@fontsource/sansita-swashed": "^6.0.2",
     "three": "^0.170.0"
   },
   "devDependencies": {

@@ -93,7 +93,7 @@ const moving = {
       }
       g.x += dx * v * dt; g.z += dz * v * dt;
       const o = w.touching(g, 0.8);
-      if (o) { o.x = clamp(o.x + dx * v * dt * 1.2, ROAM.x0, ROAM.x1); o.z = clamp(o.z + dz * v * dt * 1.2, ROAM.z0, ROAM.z1); b.push = (b.push || 0) + dt; if (b.push > 1.4) { b.push = 0; b.dir += 1; w.emit('bonk', { gift: g }); } }
+      if (o) { if (!o.loose) { g.x -= dx * v * dt; g.z -= dz * v * dt; b.push = 9; } else { o.x = clamp(o.x + dx * v * dt * 1.2, ROAM.x0, ROAM.x1); o.z = clamp(o.z + dz * v * dt * 1.2, ROAM.z0, ROAM.z1); } b.push = (b.push || 0) + dt; if (b.push > 1.4) { b.push = 0; b.dir += 1; w.emit('bonk', { gift: g }); } }
     }
   },
   tap(g, w) {

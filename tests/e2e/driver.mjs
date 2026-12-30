@@ -1,0 +1,24 @@
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import { execSync } from 'node:child_process';
+const require = createRequire(import.meta.url);
+let pw; try { pw = require('playwright'); } catch { pw = require(execSync('npm root -g').toString().trim() + '/playwright'); }
+export const OUT = new URL('./output/', import.meta.url).pathname; fs.mkdirSync(OUT, { recursive: true });
+export const URL_ = process.env.WH_URL || 'http://localhost:5199/';
+export async function open({ width = 1280, height = 720, query = '', save, url = URL_, scale = 1 } = {}) {
+  const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale }); const page = await ctx.newPage(); const errors = [];
+  page.on('pageerror', (e) => errors.push(e.stack || e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) errors.push(m.text()); });
+  await page.addInitScript((s) => { if (!sessionStorage.seeded) { sessionStorage.seeded = 1; localStorage.setItem('wrap-happens.settings', JSON.stringify({ quality: 'medium' })); if (s) localStorage.setItem('wrap-happens.save', JSON.stringify(s)); } }, save);
+  await page.goto(url + query);
+  const dev = url === URL_ && !process.env.WH_PROD; if (dev) { await page.waitForFunction('window.__WH && __WH.models().length === 7', null, { timeout: 40000 }); await page.evaluate('__WH.game.keepRunning = true'); }
+  const t = {
+    browser, page, errors, ev: (f, a) => page.evaluate(f, a), run: (s) => page.evaluate((x) => __WH.run(x), s), shot: (n) => page.screenshot({ path: `${OUT}${n}.png` }),
+    at: (o) => page.evaluate((x) => __WH.screen(x), o),
+    gift: (i = 0) => page.evaluate((k) => { const g = __WH.shift.gifts[k]; if (!g) return null; const v = __WH.game.floor.view(g); return { uid: g.uid, id: g.id, state: g.state, secured: g.secured, method: g.method, uses: g.uses, thaw: g.thaw, phase: g.b.phase, p: __WH.screen({ x: g.x, y: g.y + v.size.y * 0.45, z: g.z }) }; }, i),
+    stage: (i = 0) => page.evaluate((k) => __WH.shift.stage(__WH.shift.stations[k]), i),
+    async click(p) { await page.mouse.move(p.x, p.y); await page.mouse.down(); await page.mouse.up(); }, async drag(a, b, n = 6) { await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: n }); await page.mouse.up(); },
+    bin: (id) => page.evaluate((k) => { const b = __WH.game.floor.tools[k].bin.position; return __WH.screen({ x: b.x, y: 0.3, z: b.z }); }, id), close: () => browser.close(),
+  };
+  return t;
+}

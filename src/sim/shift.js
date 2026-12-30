@@ -63,7 +63,7 @@ export class Shift extends Emitter {
   get benchCount() { return this.gifts.filter((g) => g.onBench).length; }
   freeStation() { return this.stations.find((s) => !s.gift); }
   crowded(x, z, self) { return this.gifts.some((o) => o !== self && o.onBench && Math.hypot(o.x - x, o.z - z) < 0.75) || this.stations.some((s) => s.gift && Math.hypot(STATIONS[s.i].x - x, STATIONS[s.i].z - z) < 0.9); }
-  touching(g, r) { return this.gifts.find((o) => o !== g && o.loose && dist(o, g) < r); }
+  touching(g, r) { return this.gifts.find((o) => o !== g && o.onBench && !o.tween && dist(o, g) < r); }
   /** A station whose paper can still be got at. */
   exposedStation(by) {
     if (this.tutorial) return null;
