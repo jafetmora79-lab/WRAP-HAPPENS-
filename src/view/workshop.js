@@ -54,7 +54,7 @@ function signTexture(lines, bg, fg, w = 512, h = 256) {
   return canvasTexture(w, h, (x) => {
     x.fillStyle = bg; x.fillRect(0, 0, w, h); x.strokeStyle = fg; x.lineWidth = 7; x.strokeRect(14, 14, w - 28, h - 28);
     x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
-    for (const [text, y, size, weight = 800] of lines) { x.font = `${weight} ${size}px "Sansita Swashed", Georgia, serif`; x.fillText(text, w / 2, y * h, w - 50); }
+    for (const [text, y, size] of lines) { x.font = `${size}px "Lilita One", sans-serif`; x.fillText(text, w / 2, y * h, w - 50); }
   });
 }
 

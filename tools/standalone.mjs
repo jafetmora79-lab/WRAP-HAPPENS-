@@ -2,10 +2,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 const dist = new URL('../dist/', import.meta.url).pathname, out = process.argv[2] || new URL('../standalone/', import.meta.url).pathname;
-const mime = { glb: 'model/gltf-binary', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', woff2: 'font/woff2', ogg: 'audio/ogg', json: 'application/json' };
+const mime = { glb: 'model/gltf-binary', png: 'image/png', webp: 'image/webp', svg: 'image/svg+xml', jpg: 'image/jpeg', woff2: 'font/woff2', ogg: 'audio/ogg', json: 'application/json' };
 const uri = (f) => `data:${mime[path.extname(f).slice(1)] || 'application/octet-stream'};base64,${fs.readFileSync(f).toString('base64')}`;
+// artwork used by several rules is embedded once, as a variable, and referred to from everywhere else
+const share = (c) => { const seen = {}; c = c.replace(/url\(([^)]+\.(?:svg|webp))\)/g, (m, u) => { seen[u] ??= `--art${Object.keys(seen).length}`; return `var(${seen[u]})`; }); return `:root{${Object.entries(seen).map(([u, v]) => `${v}:url(${u})`).join(';')}}` + c; };
 let html = fs.readFileSync(dist + 'index.html', 'utf8'), js = '', css = '';
-html = html.replace(/<script[^>]*src="\.\/([^"]+)"[^>]*><\/script>/g, (_, f) => { js += fs.readFileSync(dist + f, 'utf8'); return ''; }).replace(/<link[^>]*rel="stylesheet"[^>]*href="\.\/([^"]+)"[^>]*>/g, (_, f) => { css += fs.readFileSync(dist + f, 'utf8').replace(/url\(([^)]+)\)/g, (m, u) => { u = u.replace(/["']/g, ''); return u.startsWith('data:') ? m : `url(${uri(path.join(dist, path.dirname(f), u))})`; }); return ''; }).replace(/<link[^>]*modulepreload[^>]*>/g, '');
+html = html.replace(/<script[^>]*src="\.\/([^"]+)"[^>]*><\/script>/g, (_, f) => { js += fs.readFileSync(dist + f, 'utf8'); return ''; }).replace(/<link[^>]*rel="stylesheet"[^>]*href="\.\/([^"]+)"[^>]*>/g, (_, f) => { css += share(fs.readFileSync(dist + f, 'utf8')).replace(/url\(([^)]+)\)/g, (m, u) => { u = u.replace(/["']/g, ''); return u.startsWith('data:') ? m : `url(${uri(path.join(dist, path.dirname(f), u))})`; }); return ''; }).replace(/<link[^>]*modulepreload[^>]*>/g, '');
 const files = {}; for (const f of fs.readdirSync(dist + 'assets', { recursive: true })) { const p = path.join(dist, 'assets', f); if (/\.(glb|png|webp|jpg|ogg)$/.test(f)) files[`assets/${f.split(path.sep).join('/')}`] = uri(p); }
 // Browsers refuse to read neighbouring files from disk, so requests for the game's own assets are answered from memory.
 const shim = `(() => { const A = ${JSON.stringify(files)}, key = (u) => String(u).match(/assets\\/(?:models|environment|audio)\\/.*$/)?.[0], real = window.fetch.bind(window);

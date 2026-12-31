@@ -2,6 +2,7 @@ import './ui/style.css';
 import * as THREE from 'three';
 import { Stage } from './view/stage.js';
 import { Workshop } from './view/workshop.js';
+import { Hero } from './view/hero.js';
 import { Snap } from './view/snap.js';
 import { loadModel, onModel } from './view/assets.js';
 import { makeModel } from './view/giftview.js';
@@ -37,7 +38,7 @@ class Game {
     addEventListener('blur', () => this.mode === 'play' && !this.keepRunning && this.pause()); document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode === 'play') this.pause(); this.audio.hold(document.hidden); });
     onModel((id) => { this.snap.forget(`gift:${id}`); this.snap.forget(`dark:${id}`); clearTimeout(this.refresh); });
     Object.keys(MODELS).forEach(loadModel);
-    this.stage.go('menu', true); this.menu(); this.last = performance.now(); requestAnimationFrame((t) => this.loop(t));
+    this.stage.hero = new Hero(this.stage); this.stage.go('menu', true); this.menu(); this.last = performance.now(); requestAnimationFrame((t) => this.loop(t));
   }
   applySettings() { this.audio.apply(); this.stage.motion = this.settings.motion; if (this.stage.quality !== this.settings.quality || !this.qset) { this.qset = true; this.stage.setQuality(this.settings.quality); } Save.saveSettings(this.settings); }
   giftIcon(id, dark) { return this.snap.url(`${dark ? 'dark' : 'gift'}:${id}`, () => { const m = makeModel(GIFTS[id]); m.anim?.({ alert: 0, open: id === 'jack' ? 1 : id === 'umbrella' ? 0.8 : 0, moving: 0, on: 1, spikes: 0, inflate: 0, fall: 0 }, 1, 0.016, { secured: false, speed: 1 }); return m.root; }, 256, { yaw: 0.42, tilt: 0.22, silhouette: dark }); }

@@ -97,8 +97,9 @@ const SONGS = [
 ];
 /** Paper is a crowd of tiny crackles, not one hiss: n of them, scattered over dur, sliding from f to g. */
 const crinkle = (a, n, dur, f, g, vol) => { for (let i = 0; i < n; i++) { const u = (i + Math.random()) / n; a.hiss((f + (g - f) * u) * (0.7 + Math.random() * 0.7), { dur: 0.012 + Math.random() * 0.026, vol: vol * (0.35 + Math.random() * 0.65) * (1 - u * 0.3), at: u * dur, q: 1.4 + Math.random() * 3, attack: 0.001 }); } };
-const GAP = { thud: 0.12, scratch: 0.12, card: 0.06, rustle: 0.05, tape: 0.05, stick: 0.05, hover: 0.05, bounce: 0.16, warn: 0.3, coin: 0.03, chatter: 0.3, tick: 0.2, fold: 0.05 };
+const GAP = { thud: 0.12, scratch: 0.12, card: 0.06, rustle: 0.05, tape: 0.05, stick: 0.05, hover: 0.05, slide: 0.06, bounce: 0.16, warn: 0.3, coin: 0.03, chatter: 0.3, tick: 0.2, fold: 0.05 };
 const SOUNDS = {
+  slide: (a) => { a.hiss(2100, { to: 3300, dur: 0.09, vol: 0.075, q: 0.7, attack: 0.025 }); a.hiss(5200, { dur: 0.03, vol: 0.02, at: 0.05 }); }, tap: (a) => { a.tone(240, { to: 120, type: 'triangle', dur: 0.06, vol: 0.24 }); a.hiss(1500, { dur: 0.025, vol: 0.14, q: 1.2 }); a.hiss(3800, { to: 2600, dur: 0.05, vol: 0.04, at: 0.03 }); },
   hover: (a) => a.tone(900, { to: 1000, dur: 0.04, vol: 0.03 }), click: (a) => { a.tone(520, { to: 300, type: 'triangle', dur: 0.07, vol: 0.16 }); a.hiss(2600, { dur: 0.03, vol: 0.06 }); },
   bell: (a) => [0, 0.13].forEach((at) => { a.tone(1568, { dur: 0.6, vol: 0.1, at }); a.tone(3951, { dur: 0.3, vol: 0.04, at }); }),
   grab: (a) => a.hiss(700, { to: 1200, dur: 0.08, vol: 0.12 }), drop: (a) => { a.tone(150, { to: 70, dur: 0.11, vol: 0.28 }); a.hiss(500, { dur: 0.05, vol: 0.08 }); },

@@ -6,11 +6,12 @@ import { damp } from '../core/util.js';
 
 const VIEWS = {
   work: { pos: [0.6, 4.72, 5.72], look: [0.6, 0.1, -0.66], fov: 45, half: 5.35 },
-  menu: { pos: [-1.9, 1.85, 5.3], look: [-2.75, 0.75, -1.6], fov: 44, half: 3.9 },
+  menu: { pos: [1.9, 1.7, 0.4], look: [2.75, 0.1, -5.5], fov: 52, half: 3.6 },
   report: { pos: [1.0, 2.05, 3.3], look: [1.0, 0.6, -2.3], fov: 44, half: 3.4 },
   finale: { pos: [2.55, 2.45, 1.7], look: [2.6, -0.02, -2.9], fov: 50, half: 3.3 },
   shop: { pos: [0.4, 3.3, 6.6], look: [0.6, 0.35, -1.5], fov: 45, half: 5.2 },
 };
+const CALM = matchMedia('(prefers-reduced-motion: reduce)');
 export class Stage {
   constructor(canvas) {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: import.meta.env.DEV, powerPreference: 'high-performance' });
@@ -50,6 +51,7 @@ export class Stage {
     c.position.x += Math.sin(this.t * 71) * s; c.position.y += Math.sin(this.t * 83) * s;
     c.lookAt(this.look);
     if (Math.abs(c.fov - this.fov) > 0.001) { c.fov = this.fov; c.updateProjectionMatrix(); }
+    this.hero?.update(dt, mouse, this.view === 'menu', !this.motion || CALM.matches);
   }
-  render() { this.renderer.render(this.scene, this.camera); }
+  render() { if (this.hero?.k > 0) this.hero.render(this.renderer, this.scene, this.camera); else this.renderer.render(this.scene, this.camera); }
 }

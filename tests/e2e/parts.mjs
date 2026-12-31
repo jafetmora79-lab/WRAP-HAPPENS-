@@ -4,7 +4,8 @@ import { makeRng } from '../../src/core/util.js';
 import http from 'node:http';
 import fs from 'node:fs';
 import { act, pull, log } from './player.mjs';
-const ui = (t, a, i = 0) => t.page.locator(`#ui [data-a="${a}"]`).nth(i).click();
+// a tag gives under the finger before it acts, so wait for the action, not just the click
+const ui = async (t, a, i = 0) => { await t.page.locator(`#ui [data-a="${a}"]`).nth(i).click(); await t.page.waitForTimeout(160); };
 const save = (t) => t.ev(() => JSON.parse(localStorage.getItem('wrap-happens.save')));
 const G = ['frog', 'basketball', 'robot', 'cactus', 'crab', 'hedgehog', 'pufferfish', 'jack', 'umbrella', 'fan', 'magnet', 'teeth', 'cat', 'goose', 'raccoon'];
 const veteran = (o = {}) => ({ v: 1, night: 5, retries: 0, coins: 640, tutorial: true, up: {}, gifts: Object.fromEntries(G.map((id, i) => [id, { seen: true, wrapped: i, escapes: 1, mods: ['giant'] }])), stats: { delivered: 160, perfect: 120, escapes: 5, tears: 6, coins: 5000, maxCombo: 22, shifts: 4, fails: 0 }, ...o });
@@ -28,11 +29,11 @@ export const parts = {
     // do nothing: fail, keep coins, retry the same night
     ok('one present shipped', await until(t, () => __WH.shift.stats.delivered >= 1, 60)); await t.run(100); await t.run(85); await t.page.waitForTimeout(1700); await t.shot('10-failed-shift');
     s = await save(t); ok('failure keeps earned coins', s.coins > 0 && s.night === 1 && s.retries === 1, `${s.coins} coins`);
-    await ui(t, 'next').catch(() => {}); await t.page.waitForSelector('.catalogue'); ok('catalogue offers a retry', /Retry night 1/.test(await t.page.locator('.catalogue footer').innerText()));
+    await ui(t, 'next').catch(() => {}); await t.page.waitForSelector('.catalogue'); ok('catalogue offers a retry', /Retry night 1/i.test(await t.page.locator('.catalogue footer').innerText()));
     const c0 = s.coins; await t.ev(() => { __WH.coins(200); __WH.game.shop(); }); await t.page.locator('.buy').first().click(); s = await save(t); ok('purchase is saved at once', s.coins < c0 + 200 && Object.values(s.up).some(Boolean));
     await t.page.reload(); await t.page.waitForFunction('window.__WH'); const s2 = await save(t); ok('purchase survives a reload', JSON.stringify(s2.up) === JSON.stringify(s.up) && s2.coins === s.coins);
     // new game asks before erasing
-    await ui(t, 'new'); await t.page.waitForSelector('dialog[open]'); await t.page.locator('dialog [data-a=no]').click(); ok('declining keeps the save', (await save(t)).coins === s.coins); await ui(t, 'new'); await t.page.locator('dialog [data-a=yes]').click(); await t.page.waitForSelector('.intro'); ok('accepting starts over', (await save(t)).coins === 0);
+    await ui(t, 'new'); await t.page.waitForSelector('dialog[open]'); await t.page.locator('dialog [data-a=no]').click(); await t.page.waitForTimeout(160); ok('declining keeps the save', (await save(t)).coins === s.coins); await ui(t, 'new'); await t.page.locator('dialog [data-a=yes]').click(); await t.page.waitForTimeout(160); await t.page.waitForSelector('.intro'); ok('accepting starts over', (await save(t)).coins === 0);
     return t;
   },
   /** Every present from belt to chute with a real mouse. Split in three so it runs side by side. */
@@ -131,7 +132,7 @@ export const parts = {
   /** Every screen at every size: nothing clipped, everything on the bench reachable. */
   async layout(ok, sizes = [[800, 600], [1280, 720], [1366, 768], [1920, 1080], [2560, 1080]]) {
     const t = await open({ save: veteran() }); for (const [width, height] of sizes) {
-      await t.page.setViewportSize({ width, height }); await t.ev((s) => { __WH.game.save = s; __WH.game.menu(); }, veteran()); const bad = [], look = async (name) => { await t.page.waitForTimeout(450); const r = await t.ev(clipped); if (r.length) bad.push(`${name}: ${r.join(' | ')}`); };
+      await t.page.setViewportSize({ width, height }); await t.ev((s) => { __WH.game.save = s; __WH.game.menu(); }, veteran()); const bad = [], look = async (name) => { await t.page.mouse.move(2, 300); await t.page.waitForTimeout(450); /* judged at rest, once whatever slides or swings in has arrived */ await t.ev(() => Promise.all(document.getAnimations().filter((x) => x.effect.getComputedTiming().endTime < 5000).map((x) => x.finished.catch(() => 0))).then(() => 0)); const r = await t.ev(clipped); if (r.length) bad.push(`${name}: ${r.join(' | ')}`); };
       await t.run(1); await look('menu'); await t.ev(() => __WH.game.list('menu')); await look('list'); await t.ev(() => __WH.game.shop()); for (let i = 0; i < 3; i++) { await ui(t, 'tab', i); await look(`shop${i}`); } await t.shot(`size-${width}x${height}-shop`);
       await t.ev(() => { __WH.game.save.gifts = {}; __WH.game.play(); }); await look('intro'); await ui(t, 'go'); await t.run(4); await t.ev(() => { __WH.game.ui.banner('Quota met!', 'Keep wrapping for bonus coins, or finish the shift'); }); await look('hud');
       const hid = await t.ev(() => { const s = __WH.shift, pts = { chute: [4.8, 0.2, 0.42], tape: [1.18, 0.2, 1.86], bow: [1.84, 0.2, 1.86], mat: [0.2, 0.3, 0.42], mat2: [2.8, 0.3, 0.42], nearL: [-2.6, 0.3, 1.2], nearR: [3.2, 0.3, 1.3], belt: [-3.55, 0.5, -0.95] }; for (const [k, v] of Object.entries(__WH.game.floor.tools)) if (v.bin.visible) pts[k] = [v.bin.position.x, 0.3, v.bin.position.z]; return Object.entries(pts).filter(([, p]) => { const q = __WH.screen({ x: p[0], y: p[1], z: p[2] }); return q.x < 6 || q.y < 6 || q.x > innerWidth - 6 || q.y > innerHeight - 6 || document.elementFromPoint(q.x, q.y)?.id !== 'game'; }).map(([k]) => k); });
@@ -180,7 +181,7 @@ export const parts = {
     // a hired elf wraps the present on the far mat without the player, and is paid for once
     await t.ev(() => { __WH.night(3, { elf: 3, station: 1 }); __WH.clearBelt(); __WH.spawn('teddy'); }); await t.run(3.5); await t.ev(() => { const s = __WH.shift; s.place(s.gifts.find((g) => g.id === 'teddy'), s.stations[1]); }); await t.run(14); ok('the hired elf wraps and ships one', await t.ev(() => __WH.shift.stats.delivered === 1 && __WH.game.workshop.crew.helper.root.visible)); await t.ev(() => __WH.night(3, {})); await t.run(0.2); ok('no wages, no elf', await t.ev(() => !__WH.game.workshop.crew.helper.root.visible));
     // Christmas morning can be skipped
-    await t.ev(() => { __WH.game.save.rank = 'B'; __WH.game.finale(); }); await t.run(1); await t.page.locator('.finale .btn').click(); await t.run(0.1); ok('the ending can be skipped', await t.page.locator('.final').count() === 1);
+    await t.ev(() => { __WH.game.save.rank = 'B'; __WH.game.finale(); }); await t.run(1); await t.page.locator('.finale .btn').click(); await t.page.waitForTimeout(160); await t.run(0.1); ok('the ending can be skipped', await t.page.locator('.final').count() === 1);
     return t;
   },
   /** The belt meets the bench without two surfaces fighting for the same pixels, still and moving, at three window sizes. */
