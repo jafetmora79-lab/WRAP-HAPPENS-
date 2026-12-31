@@ -163,12 +163,13 @@ export class Floor {
     this.tapeMotion(dt, sh);
     if (this.hand.visible) { const h = this.hand.position; h.x = damp(h.x, this.ptr.x, 24, dt); h.z = damp(h.z, this.ptr.z, 24, dt); h.y = damp(h.y, 0.62, 12, dt); this.hand.rotation.z = damp(this.hand.rotation.z, (this.ptr.x - h.x) * -1.2, 12, dt); }
   }
+  /** The roll glides along the fold and turns on its own axle, exactly as far as tape has come off it. */
   tapeMotion(dt, sh) {
-    const r = this.roll, h = sh.tape.holder; let x = TAPE_HOME.x, y = 0.04, z = TAPE_HOME.z, k = 9, spin = 0;
+    const r = this.roll, wheel = r.children[0], C = 0.21, h = sh.tape.holder; let x = TAPE_HOME.x, y = 0.04, z = TAPE_HOME.z, k = 9, yaw = 0, pay = false;
     if (h) { const v = this.view(h); if (v) { v.mouth(V); x = V.x; y = V.y - 0.2; z = V.z; k = 26; } }
-    else if (this.tapeHead) { ({ x, y, z } = this.tapeHead); y -= 0.12; k = 34; spin = this.stations.some((s) => s.hold.tape > 0.03) ? 1 : 0; }
-    else { const st = sh.stations.find((s) => s.taping && !s.autoTape), p = st && this.stations[st.i].seam(st.tapes, this.stations[st.i].hold.from ? 1 - st.tapeT : st.tapeT, V); if (p) { x = p.x; y = p.y; z = p.z; k = 40; spin = 1; } }
-    r.position.set(damp(r.position.x, x, k, dt), damp(r.position.y, y, k, dt), damp(r.position.z, z, k, dt)); r.rotation.z -= spin * dt * 14;
+    else { const st = sh.stations.find((s) => s.taping && !s.autoTape), sv = st && this.stations[st.i], q = this.tapeHead || (st && sv.rollAt(st.tapes, sv.hold.from ? 1 - st.tapeT : st.tapeT)); if (q) { ({ x, z } = q); y = q.y - (q.stuck ? C : 0.12); yaw = q.yaw || 0; k = 34; pay = !!q.stuck; } }
+    const p = r.position, ox = p.x, oy = p.y, oz = p.z; p.set(damp(p.x, x, k, dt), damp(p.y, y, k, dt), damp(p.z, z, k, dt)); r.rotation.y = damp(r.rotation.y, yaw, 14, dt);
+    if (pay && this.paying) { const along = yaw ? p.y - oy : p.x - ox; wheel.rotation.z -= clamp(along, -0.2, 0.2) / 0.175; } this.paying = pay;
   }
   /** Soft ring under whatever the pointer would act on. */
   highlight(pos, radius, color, dt) {

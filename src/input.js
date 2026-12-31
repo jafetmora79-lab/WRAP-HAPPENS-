@@ -116,8 +116,8 @@ export class Input {
     if (!p.st) { for (const end of [0, 1]) if (this.near(sv.seam(st.tapes, end, Q), u * 0.38)) { p.st = st; h.from = end; h.tape = 0.02; f.sound('tape'); break; } if (!p.st) return; }
     // stuck down at one end: it only gets longer where the pointer really follows the seam
     let best = 0, d = 1e9; for (let i = 0; i <= 24; i++) { const s = f.screen(sv.seam(st.tapes, i / 24, Q)), e = Math.hypot(s.x - this.m.x, s.y - this.m.y); if (e < d) { d = e; best = i / 24; } }
-    const len = h.from ? 1 - best : best; if (d < u * 0.46 && len > h.tape) { const was = h.tape; h.tape = Math.min(len, h.tape + dt * 5); if (Math.floor(was * 5) !== Math.floor(h.tape * 5)) f.sound('tape'); }
-    const e = sv.seam(st.tapes, h.from ? 1 - h.tape : h.tape, Q); p.head = { x: e.x, y: e.y + 0.1, z: e.z };
+    const len = h.from ? 1 - best : best; if (d < u * 0.46 && len > h.tape) { const was = h.tape; h.tape = Math.min(len, h.tape + dt * 5); const row = sv.parcel.tapes[Math.min(st.tapes, sv.parcel.tapes.length - 1)], back = !!h.from; if (Math.floor(was * 7) !== Math.floor(h.tape * 7)) f.sound('tape'); if (row.count(h.tape, back) !== row.count(was, back)) f.sound('stick'); }
+    p.head = sv.rollAt(st.tapes, h.from ? 1 - h.tape : h.tape);
   }
   /** Opens the hand without finishing anything. */
   letGo(p) {
@@ -194,7 +194,7 @@ export class Input {
     const st = t?.st?.gift ? t.st : sh.stations.find((s) => s.gift && !(sh.level('wrapper') && s.i === 0 && sh.stage(s) !== 'done')); if (!st) return '';
     if (Object.values(st.torn).some(Boolean)) return st.gift.bare.length ? 'Pad the spikes, then tape over the tear' : 'Drag tape over the tear';
     if (!st.gift.secured && !st.gift.h.regions && sh.stage(st) !== 'lid') return st.gift.def.hint;
-    return { lid: st.gift.secured ? 'Pull the four box flaps shut' : `The ${short(st.gift)} is not staying. ${st.gift.def.hint}`, sides: 'Pull each side over the top', ends: 'Fold the ends in', gather: 'Gather the paper up to the top', roll: 'Roll the paper over', twist: 'Twist both ends', neck: 'Pinch the top together', strips: 'Wrap each strip round', tape: sh.tape.holder ? `Get the tape back from the ${short(sh.tape.holder)}` : 'Drag the tape along the seam', bow: 'Drag a bow onto the parcel', done: 'Throw it down the chute' }[sh.stage(st)] || '';
+    return { lid: st.gift.secured ? 'Pull the four box flaps shut' : `The ${short(st.gift)} is not staying. ${st.gift.def.hint}`, sides: 'Pull each side over the top', ends: 'Fold the ends in', gather: 'Grab a sheet and pull it over the ball', roll: 'Roll the paper over', twist: 'Twist both ends', neck: 'Grab the top and pull it down', strips: 'Wrap each strip round', tape: sh.tape.holder ? `Get the tape back from the ${short(sh.tape.holder)}` : 'Drag the tape along the seam', bow: 'Drag a bow onto the parcel', done: 'Throw it down the chute' }[sh.stage(st)] || '';
   }
 }
 const short = (g) => ({ teddy: 'teddy', frog: 'frog', basketball: 'ball', robot: 'robot', cactus: 'cactus', crab: 'crab', hedgehog: 'hedgehog', pufferfish: 'pufferfish', jack: 'box', umbrella: 'umbrella', fan: 'fan', magnet: 'magnet', teeth: 'teeth', cat: 'cat', goose: 'goose', raccoon: 'raccoon' })[g.id];

@@ -16,3 +16,9 @@ export const TAPE_HOME = { x: 1.18, z: 1.86 };
 export const BOW_HOME = { x: 1.84, z: 1.86 };
 export const TOOL_Z = -1.08;
 export const TOOL_X = { strap: -2.55, pad: -1.76, fish: -0.97, band: -0.18, bread: 0.61, cookie: 1.4, shield: 3.0 };
+/** The slide from the bench end to Santa's sack: a point for every 0..1, and the way it is heading there. */
+const slide = [[4.42, 0.0, 0.42], [5.35, -0.05, 0.36], [6.05, 0.0, -0.75]];
+export const SLIDE = {
+  at(u) { const v = 1 - u, [a, b, c] = slide, q = (k) => v * v * a[k] + 2 * u * v * b[k] + u * u * c[k]; return { x: q(0), y: 0.02 + 0.06 * Math.sin(u * 3.1) - 0.0 * u, z: q(2) }; },
+  yaw(u) { const a = this.at(u), b = this.at(Math.min(1, u + 0.02)); return Math.atan2(-(b.z - a.z), b.x - a.x); },
+};

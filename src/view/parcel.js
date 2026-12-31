@@ -107,8 +107,14 @@ export class Band {
   grow(k, back = false) { this.m.visible = k > 0.01; const q = Math.ceil(clamp(k, 0, 1) * this.n) * 6, all = this.n * 6; this.m.geometry.setDrawRange(back ? this.tip + all - q : 0, this.tip + q + (q >= all ? this.tip : 0)); }
 }
 const V = (x, y, z) => new THREE.Vector3(x, y, z), X = V(1, 0, 0), Z = V(0, 0, 1);
-/** Festive paper tape: cream with a fine candy stripe and a clean border, thin enough to take the light like paper. */
-const tapeMat = () => (tapeMat.m ??= new THREE.MeshStandardMaterial({ map: canvasTexture(128, 128, (x) => { x.fillStyle = '#fbf0d6'; x.fillRect(0, 0, 128, 128); x.fillStyle = '#c23a30'; for (let k = -1; k < 5; k++) { x.beginPath(); x.moveTo(k * 32, 104); x.lineTo(k * 32 + 13, 104); x.lineTo(k * 32 + 45, 24); x.lineTo(k * 32 + 32, 24); x.fill(); } x.fillStyle = '#e0b45c'; x.fillRect(0, 8, 128, 6); x.fillRect(0, 114, 128, 6); }, { repeat: [1, 1] }), roughness: 0.5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+/** Clear sticky tape: you see the paper through it; only its edges, a soft sheen and a passing highlight give it away. */
+const tapeMat = () => (tapeMat.m ??= new THREE.MeshStandardMaterial({ map: canvasTexture(64, 64, (x) => { x.clearRect(0, 0, 64, 64); x.fillStyle = 'rgba(226,236,240,.34)'; x.fillRect(0, 0, 64, 64); x.fillStyle = 'rgba(120,142,156,.55)'; x.fillRect(0, 0, 64, 4); x.fillRect(0, 60, 64, 4); x.fillStyle = 'rgba(255,255,255,.7)'; x.fillRect(0, 4, 64, 4); x.fillRect(0, 56, 64, 4); x.fillStyle = 'rgba(255,255,255,.26)'; x.beginPath(); x.moveTo(12, 64); x.lineTo(34, 0); x.lineTo(50, 0); x.lineTo(28, 64); x.fill(); }, { repeat: [1, 1] }), transparent: true, depthWrite: false, roughness: 0.16, envMapIntensity: 1.5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+/** The short pieces that hold one fold shut. Each one goes down as the roll comes past it. */
+class Tapes {
+  constructor(root, pieces) { this.parts = pieces.map(([u, pts]) => ({ u, band: new Band(root, pts, 0.1, tapeMat(), 0.004, true) })); for (const p of this.parts) p.band.m.renderOrder = 2; }
+  grow(k, back = false) { for (const { u, band } of this.parts) band.grow(k >= 1 ? 1 : clamp((k - (back ? 1 - u : u) + 0.07) / 0.14, 0, 1)); }
+  count(k, back = false) { return this.parts.filter(({ u }) => k >= (back ? 1 - u : u)).length; }
+}
 /** Densifies a polyline so bands bend smoothly over it. */
 const dense = (pts, step = 0.05) => { const out = [pts[0]]; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step)); for (let k = 1; k <= n; k++) out.push([lerp(a[0], b[0], k / n), lerp(a[1], b[1], k / n)]); } return out; };
 const at = (pts, y) => { for (let i = 1; i < pts.length; i++) if (pts[i][1] >= y) { const a = pts[i - 1], b = pts[i]; return b[1] - a[1] < 1e-6 ? b[0] : lerp(a[0], b[0], (y - a[1]) / (b[1] - a[1])); } return pts[pts.length - 1][0]; };
@@ -130,7 +136,7 @@ const lap = (a, y) => { const f = Math.max(0, 1 - y / 0.36), q = f * f * (3 - 2 
 export function buildParcel(parent, h, scale, pattern, { giant = 1 } = {}) {
   const [w, H, d] = h.fit.map((v) => v * scale), root = group(parent), paper = frontMat(pattern), rib = ribbonMat(pattern), out = { root, panels: {}, tapes: [], seams: [], ribbons: [], dim: { w: w * 2, h: H, d: d * 2 }, wrap: h.wrap };
   const base = out.base = put(root, new THREE.PlaneGeometry(1, 1), back.clone(), [0, 0.008, 0], [-PI / 2, 0, 0]); base.material.side = THREE.DoubleSide; base.receiveShadow = true;
-  const tape = (pts) => { out.seams.push(pts.map((q) => q[0])); out.tapes.push(new Band(root, pts, 0.09, tapeMat(), 0.004, true)); }, ribbon = (pts, wd = 0.11) => out.ribbons.push(new Band(root, pts, wd, rib, 0.012));
+  /* path: where the roll travels along the fold; pieces: [how far along, strip across the fold]; up: away from the paper */ const tape = (path, pieces, up) => { path.up = up; out.seams.push(path); out.tapes.push(new Tapes(root, pieces)); }, ribbon = (pts, wd = 0.11) => out.ribbons.push(new Band(root, pts, wd, rib, 0.012));
 
   const extrude = (shape, ids) => {
     const E = 0.012, half = outline(shape, w, H), sil = (e) => { const o = outline(shape, w + e, H + e); o[0][1] = 0; return o; }, lat = 5;
@@ -149,9 +155,14 @@ export function buildParcel(parent, h, scale, pattern, { giant = 1 } = {}) {
         return { x: xAt(0), xAt, z: s * (d + 0.02), dx: 0, dz: s, pts: [[0, 0], [0, top + 0.02], [-tuck, top + 0.026]], u: k * w };
       }), { pattern, rest: s > 0 ? [0.1, 0.5] : [0.2, 0.8] });
     }
-    const E2 = 0.02, top = dense(sil(E2)), over = [...top.map(([x, y]) => [V(-x, y, zb), Z, V(-0.4, 0.8, 0)]), ...top.slice(0, -1).reverse().map(([x, y]) => [V(x, y, zb), Z, V(0.4, 0.8, 0)])];
+    const E2 = 0.036, top = dense(sil(E2)), over = [...top.map(([x, y]) => [V(-x, y, zb), Z, V(-0.4, 0.8, 0)]), ...top.slice(0, -1).reverse().map(([x, y]) => [V(x, y, zb), Z, V(0.4, 0.8, 0)])];
     ribbon(over); const fr = dense([[d + E2 + 0.016, 0], [d + E2 + 0.016, H + E2], [0, H + E2]]); ribbon([...fr.map(([z, y]) => [V(0, y, z), X, V(0, 0.8, 0.5)]), ...fr.slice(0, -1).reverse().map(([z, y]) => [V(0, y, -z), X, V(0, 0.8, -0.5)])].map(([p, a, n]) => [p, a.clone().multiplyScalar(-1), n]));
-    for (let i = 0; i < giant; i++) { const y = H * [0.62, 0.34, 0.8][i % 3], x = at(half, y) * 0.84; tape(Array.from({ length: 19 }, (_, k) => [V(lerp(-x, x, k / 18), y, d + 0.023), V(0, 1, 0), V(0, 0, 1)])); }     // one level strip across the front flap
+    // the front flap folds over the top edge: its hem is taped down there. Giants also get their front corners done, where side meets front
+    const cap = !shape, hem = cap ? d * 0.14 : d - 0.09, reach = half[half.length - 2][0], span = cap ? w * 0.52 : (shape === 'wedge' ? reach : w) * 0.8, up = (x) => (shape && shape !== 'wedge' ? topAt(half, Math.abs(x)) : H) + 0.042, slope = (x) => V(0.02, up(x + 0.01) - up(x - 0.01), 0).normalize();
+    for (let i = 0; i < giant; i++) {
+      if (i === 0) { const xs = [-0.86, -0.42, 0.42, 0.86].filter((_, k) => span > 0.34 || k % 3 === 0); tape(Array.from({ length: 25 }, (_, k) => { const x = lerp(-span, span, k / 24); return V(x, up(x), hem); }), xs.map((q) => { const x = q * span, a = slope(x), n = V(-a.y, a.x, 0), run = cap ? [[hem - 0.13, 0], [hem - 0.03, 0], [hem + 0.03, 0], [hem + 0.13, 0]] : [[hem - 0.1, -0.012], [hem, 0], [d + 0.012, 0], [d + 0.028, -0.02], [d + 0.028, -0.1]]; return [(q + 1) / 2, dense(run).map(([z, o]) => [V(x, up(x), z).addScaledVector(n, o), a, z > d + 0.02 ? V(0, 0, 1) : n])]; }), V(0, 1, 0)); continue; }
+      const s = i % 2 ? 1 : -1, X0 = (y) => at(half, y); tape(Array.from({ length: 13 }, (_, k) => { const y = H * lerp(0.12, 0.82, k / 12); return V(s * X0(y), y, d); }), [0.15, 0.5, 0.85].map((u) => { const y = H * lerp(0.12, 0.82, u), x = X0(y); return [u, dense([[x - 0.13, d + 0.026], [x + 0.022, d + 0.026], [x + 0.026, d - 0.13]]).map(([q, z]) => [V(s * q, y, z), V(0, -s, 0), z > d ? V(0, 0, 1) : V(s, 0, 0)])]; }), V(s * 0.6, 0, 0.8));
+    }
     const shp = new THREE.Shape(); half.forEach(([x, y], i) => shp[i ? 'lineTo' : 'moveTo'](x * 0.99, y * 0.985)); [...half].reverse().forEach(([x, y]) => shp.lineTo(-x * 0.99, y * 0.985));
     const g = new THREE.ExtrudeGeometry(shp, { depth: d * 1.98, bevelEnabled: false }).translate(0, 0.004, -d * 0.99); out.core = put(root, g, paper); out.bowAt = V(0, H + 0.03, zb); out.bowTilt = 0.04;
   };
@@ -170,6 +181,8 @@ export function buildParcel(parent, h, scale, pattern, { giant = 1 } = {}) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2)); g.setIndex(idx); g.computeVertexNormals(); out.core = put(root, g, paper);
   };
 
+  /** Upright parcels close down the front: pieces across that edge, from the bottom up. */
+  const overlap = (a, sets, half, e) => { for (let i = 0; i < giant; i++) { const hs = sets[i % 3], y0 = H * 0.1, y1 = H * 0.86; tape(Array.from({ length: 25 }, (_, k) => out.ring(lerp(y0, y1, k / 24), e, a, a, 1)[0][0]), hs.map((q) => [(q * H - y0) / (y1 - y0), out.ring(q * H, e, a + half, a - half, 12)]), V(0, 0.15, 0.99)); } };
   if (h.wrap === 'box') extrude(null, ['L', 'R', 'F', 'B']);
   else if (h.wrap === 'wide') extrude('wedge', ['L', 'R', 'F', 'B']);
   else if (h.wrap === 'strips') extrude(h.shape, ['S0', 'S1', 'S2', 'S3']);
@@ -178,15 +191,16 @@ export function buildParcel(parent, h, scale, pattern, { giant = 1 } = {}) {
     const full = [...prof, [0.12, 1.02], [0.15, 1.07], [0.4, 1.24]], o = 0.1;
     radial(full, [0, 1, 2, 3].map((i) => [`G${i}`, [0, PI / 2, PI, -PI / 2][i] - PI / 4 - o, [0, PI / 2, PI, -PI / 2][i] + PI / 4 + o, 9, 0.004 + i * 0.004]), 2, { rest: [0.12, 0.62], pleat: 0.055 });
     for (let i = 0; i < 3; i++) ribbon(out.ring(H * (1.015 + i * 0.022), 0.03 - i * 0.002), 0.05);
-    for (let i = 0; i < giant; i++) tape(out.ring(H * (0.66 - i * 0.2), 0.018, PI / 2 + 0.95, PI / 2 - 0.95, 20)); out.bowAt = V(0, H * 1.035, d * 0.17); out.bowTilt = 0.7;
+    // one flap lies over the next at the two front diagonals
+    for (let i = 0; i < giant; i++) { const y = H * (0.66 - i * 0.2), a0 = (3 * PI) / 4 - o, a1 = PI / 4 - o; tape(out.ring(y, 0.02, a0 + 0.12, a1 - 0.12, 20).map((q) => q[0]), [[0.1, a0, y], [0.9, a1, y]].map(([u, a, h0]) => [u, out.ring(h0, 0.022, a + 0.2, a - 0.2, 10)]), V(0, 0.35, 0.94)); } out.bowAt = V(0, H * 1.035, d * 0.17); out.bowTilt = 0.7;
   } else if (h.wrap === 'tall') {
     radial(TALL, [['L', PI / 2 - 0.1, (3 * PI) / 2 + 0.1, 13, 0.004], ['R', -PI / 2 - 0.1, PI / 2 + 0.1, 13, 0.012], ['T', 0, 2 * PI, 25, 0.012, NECK]], 2.4, { rest: [0.16, 0.7], close: 1 });
     out.panels.T.rest = [0.75, 0.25]; out.panels.T.late = true; ribbon(out.ring(H * 0.635, 0.02), 0.1); ribbon(out.ring(H * 0.99, 0.05), 0.07);
-    for (let i = 0; i < giant; i++) tape(out.ring(H * [0.735, 0.3, 0.46][i % 3], 0.02, PI / 2 + 0.85, PI / 2 - 0.85, 24)); out.bowAt = V(0, H * 0.99, d * 0.2); out.bowTilt = 0.75;
+    overlap(PI / 2 + 0.1, [[0.16, 0.48, 0.78], [0.32, 0.72], [0.24, 0.56]], 0.17, 0.02); out.bowAt = V(0, H * 0.99, d * 0.2); out.bowTilt = 0.75;
   } else if (h.wrap === 'soft') {
     radial(SOFT, [['L', PI / 2 - 0.1, (3 * PI) / 2 + 0.1, 25, 0.004], ['R', -PI / 2 - 0.1, PI / 2 + 0.1, 25, 0.014], ['T', 0, 2 * PI, 25, 0.012, NECK]], 2.2, { rest: [0.14, 0.62], close: 1, swell: lap });
     out.panels.T.rest = [0.75, 0.25]; out.panels.T.late = true; ribbon(out.ring(H * 0.54, 0.03, 0, 2 * PI, 48), 0.1); ribbon(out.ring(H * 0.99, 0.05), 0.06);
-    for (let i = 0; i < giant; i++) tape(out.ring(H * [0.3, 0.7, 0.18][i % 3], 0.024, PI / 2 + 1.0, PI / 2 - 1.0, 28)); out.bowAt = V(0, H * 0.53, d * 0.74 + 0.05); out.bowTilt = 1.35;
+    overlap(PI / 2 + 0.1, [[0.12, 0.34, 0.72], [0.23, 0.63], [0.45, 0.8]], 0.2, 0.026); out.bowAt = V(0, H * 0.53, d * 0.74 + 0.05); out.bowTilt = 1.35;
   } else if (h.wrap === 'crate') {
     out.crate = crate(root, w, H, d, h); for (const s of ['cL', 'cR', 'cF', 'cB']) out.panels[s] = new Card(root, s, w, H, d, s === 'cF' || s === 'cB' ? 0.018 : 0);
     const e = 0.03, prof = [[1 + e / w, 0], [1 + e / w, 1.05], [0.04, 1.06]];
@@ -194,7 +208,7 @@ export function buildParcel(parent, h, scale, pattern, { giant = 1 } = {}) {
     const y = H * 1.05 + 0.04, W = w * (1 + e / w) + 0.026, D = d * (1 + e / w) + 0.026, side = (A) => dense([[A, 0], [A, y], [0, y]]);
     const loop = (A, f, a) => { const s = side(A); return [...s.map(([r, q]) => [f(-r, q), a, V(0, 0.6, 0)]), ...s.slice(0, -1).reverse().map(([r, q]) => [f(r, q), a, V(0, 0.6, 0)])]; };
     const zb = D * 0.3; ribbon(loop(W, (r, q) => V(r, q, zb), Z)); ribbon(loop(D, (r, q) => V(0, q, r), V(-1, 0, 0)));
-    for (let i = 0; i < giant; i++) { const q = H * [0.6, 0.3, 0.82][i % 3]; tape(Array.from({ length: 19 }, (_, k) => [V(lerp(-W * 0.62, W * 0.62, k / 18), q, D - 0.004), V(0, 1, 0), V(0, 0, 1)])); } out.bowAt = V(0, y + 0.012, zb); out.bowTilt = 0.04;
+    overlap(PI / 2 + 0.06, [[0.18, 0.5, 0.86], [0.34, 0.68], [0.26, 0.6]], 0.15 / d, 0.024); out.bowAt = V(0, y + 0.012, zb); out.bowTilt = 0.04;
   } else {
     // roll: the sheet lies toward the player and goes once and a bit round the tube
     const rad = d, turns = 1.3, pts = [[0, 0]], N = 18; for (let i = 1; i <= N; i++) { const a = (i / N) * turns * 2 * PI, r = rad + 0.004 + (i / N) * 0.008; pts.push([Math.sin(a) * r, r - Math.cos(a) * r]); }
@@ -202,7 +216,8 @@ export function buildParcel(parent, h, scale, pattern, { giant = 1 } = {}) {
     out.panels.TL = new Twist(root, -1, w, rad, pattern); out.panels.TR = new Twist(root, 1, w, rad, pattern); out.panels.TL.late = out.panels.TR.late = true; base.scale.set(w * 2, 0.1, 1);
     const ring = (x, r) => Array.from({ length: 31 }, (_, i) => { const a = (i / 30) * 2 * PI; return [V(x, rad + 0.012 + Math.sin(a) * r, Math.cos(a) * r), X, V(0, Math.sin(a), Math.cos(a))]; });
     ribbon(ring(0, rad + 0.018)); ribbon(ring(-w - 0.055, 0.055), 0.06); ribbon(ring(w + 0.055, 0.055), 0.06);
-    for (let i = 0; i < giant; i++) { const a = turns * 2 * PI - i * 0.5, r = rad + 0.02; tape(Array.from({ length: 19 }, (_, k) => [V(lerp(-w * 0.86, w * 0.86, k / 18), r - Math.cos(a) * r, Math.sin(a) * r), V(0, Math.sin(a), Math.cos(a)), V(0, -Math.cos(a), Math.sin(a))])); }
+    // the outer edge of the sheet runs along the tube: short pieces across it
+    for (let i = 0; i < giant; i++) { const a = turns * 2 * PI, r = rad + 0.02, P = (x, b) => V(x, r - Math.cos(b) * r, Math.sin(b) * r), h2 = 0.12 / rad, xs = [[-0.62, -0.2, 0.2, 0.62], [-0.42, 0.42], [-0.8, 0.8]][i % 3]; tape(Array.from({ length: 19 }, (_, k) => P(lerp(-w * 0.86, w * 0.86, k / 18), a)), xs.map((q) => [(q / 0.86 + 1) / 2, Array.from({ length: 9 }, (_, k) => { const b = a + lerp(-h2, h2, k / 8); return [P(q * w, b), X, V(0, -Math.cos(b), Math.sin(b))]; })]), V(0, -Math.cos(a), Math.sin(a))); }
     out.core = put(root, geo.cyl(rad * 0.97, rad * 0.97, w * 1.98, 16), paper, [0, rad + 0.01, 0], [0, 0, PI / 2]); out.bowAt = V(0, 2 * rad + 0.03, 0);
   }
   out.core.visible = false; out.core.castShadow = true;

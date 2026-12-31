@@ -91,11 +91,16 @@ export class Actor {
     for (let i = 0; i < points.length; i++) {
       const [x, z, py = p.y] = points[i], y0 = p.y, all = Math.hypot(x - p.x, z - p.z); if (all < 0.03) continue; const dir = Math.atan2(x - p.x, z - p.z); if (Math.abs(Math.atan2(Math.sin(dir - this.yaw), Math.cos(dir - this.yaw))) > 0.7) { this.v = 0; yield* this.turn(dir); } this.goal = dir;
       for (;;) {
-        const dt = yield, left = Math.hypot(x - p.x, z - p.z); if (left < 0.015) break; const last = i === points.length - 1, want = Math.min(speed, last ? 0.16 + left * 3 : speed); this.v += clamp(want - this.v, -dt * 6, dt * 3); const s = Math.min(left, this.v * dt);
+        const dt = yield, left = Math.hypot(x - p.x, z - p.z); if (left < 0.015) break; if (this.waits(x - p.x, z - p.z, left, dt)) continue; const last = i === points.length - 1, want = Math.min(speed, last ? 0.16 + left * 3 : speed); this.v += clamp(want - this.v, -dt * 6, dt * 3); const s = Math.min(left, this.v * dt);
         p.x += ((x - p.x) / left) * s; p.z += ((z - p.z) / left) * s; p.y = lerp(py, y0, clamp(left / all, 0, 1)); this.moved = s; if (left - s < 0.015) { p.x = x; p.z = z; p.y = py; break; }
       }
     }
     this.v = 0; if (yaw !== undefined) yield* this.turn(yaw);
+  }
+  /** Somebody in the way: stand still and let them pass. Whoever is already waiting for me has the longer patience, so two never wait for each other. */
+  waits(dx, dz, left, dt) {
+    let hit = false; for (const o of this.others || []) { if (o === this || o.off || !o.root.visible || Math.abs(o.root.position.y - this.root.position.y) > 0.9) continue; const ox = o.x - this.x, oz = o.z - this.z, d = Math.hypot(ox, oz), room = (this.r || 0.34) + (o.r || 0.34) + 0.12; if (d < room && (ox * dx + oz * dz) / (d * left) > 0.35 && d < room + left && !(o.patience > 0 && o.waitFor === this)) { hit = true; this.waitFor = o; } }
+    if (!hit) { this.patience = 0; return false; } this.patience = (this.patience || 0) + dt; this.v = 0; return this.patience < 6;
   }
   /** Both hands go to the sides of something at a world point, bending toward it. */
   *hands(point, half, s = 0.45) { this.reach.both = { p: point, half }; yield* this.wait(s); }

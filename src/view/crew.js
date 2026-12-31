@@ -8,12 +8,14 @@ import { geo, put, group, bake } from './kit.js';
 import { loadModel, model } from './assets.js';
 import { PEOPLE, SANTA_HEIGHT } from '../config/models.js';
 import { Actor } from './actor.js';
-import { DECK, FLOOR, LINE, SACK, COUNTER, DOOR, BACK, TREE, parcelMesh, toyMesh } from './scenery.js';
-import { STATIONS } from '../config/layout.js';
+import { DECK, FLOOR, LINE, SACK, COUNTER, DOOR, STAIRS, BACK, TREE, parcelMesh, toyMesh } from './scenery.js';
+import { STATIONS, LEVER } from '../config/layout.js';
 import { clamp } from '../core/util.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI, CLOCK = V(0.18, 1.95, BACK);
-const LANE = -2.28, OUT = [DOOR.x, BACK - 0.9, FLOOR], UPSTAIRS = [[DOOR.x, BACK + 0.55, FLOOR], [3.95, -5.35, FLOOR], [3.95, -4.1, DECK], [3.75, -3.1, DECK]];
+const LANE = -2.85, AISLE = LINE.z + 0.9, OUT = [DOOR.x, BACK - 0.9, FLOOR], UPSTAIRS = [[DOOR.x, BACK + 0.75, FLOOR], [STAIRS.x, STAIRS.z0 - 0.25, FLOOR], [STAIRS.x, STAIRS.z0 + 1.3, DECK], [4.75, -4.2, DECK]];
+/** Where everybody stands when they are not going anywhere, and how much room their body needs. */
+const HOME = { runner: [-5.4, -6.0, PI], wrapper: [COUNTER.x, COUNTER.z - 0.74, 0], loader: [3.05, AISLE, PI], press: [LINE.press + 0.62, AISLE, PI], supervisor: [-4.35, -2.6, 0] }, GIRTH = { santa: 0.62, supervisor: 0.42 }, SIDE = [5.12, -2.62], DROP = [SACK.x - 0.42, SACK.z - 0.4];
 const board = () => { const g = group(null); put(g, geo.box(0.36, 0.5, 0.025, 0.01), 'woodDark'); put(g, geo.box(0.31, 0.42, 0.012, 0), 'cream', [0, -0.01, 0.018]); put(g, geo.box(0.16, 0.06, 0.04, 0.01), 'brass', [0, 0.23, 0.015]); for (let i = 0; i < 5; i++) put(g, geo.box(0.2, 0.012, 0.004, 0), i % 2 ? 'red' : 'iron', [i % 2 ? -0.02 : 0, 0.13 - i * 0.07, 0.026]); return bake(g, { receive: false }); };
 const pencil = () => { const g = group(null); put(g, geo.cyl(0.016, 0.016, 0.22, 6), 'gold', [0, 0.06, 0]); put(g, geo.cone(0.016, 0.05, 6), 'cream', [0, -0.07, 0], [PI, 0, 0]); return bake(g, { receive: false }); };
 const mug = () => { const g = group(null); put(g, geo.cyl(0.13, 0.11, 0.24, 12), 'cream'); put(g, geo.cyl(0.134, 0.128, 0.05, 12), 'red', [0, 0.05, 0]); put(g, geo.cyl(0.115, 0.115, 0.02, 12), 'woodDark', [0, 0.115, 0]); put(g, geo.torus(0.075, 0.022, 5, 10), 'cream', [-0.15, 0, 0]); return bake(g, { receive: false }); };
@@ -32,7 +34,7 @@ export class Crew {
     this.loader = make('elf_female', { name: 'loader', seed: 31, scale: 0.97, red: '#e0a83a', green: '#2f7f86', pace: 1.08 }); this.press = make('elf', { name: 'press', seed: 44, scale: 1.05, red: '#3d6ea3', green: '#d8a53c', pace: 0.92 });
     this.helper = make('elf', { name: 'helper', seed: 57, scale: 0.98, red: '#2f7a4c', green: '#b8332b' });
     this.santa?.at(OUT[0], OUT[1], 0, FLOOR); this.setTheBoard();
-    this.boss?.at(-3.95, -2.2, 0); this.runner?.at(-4.6, -4.4, PI); this.wrapper?.at(COUNTER.x, -3.74, 0); this.loader?.at(2.5, -3.85, PI); this.press?.at(LINE.press + 0.62, -3.8, PI); this.helper?.at(4.45, -1.12, -PI / 2);
+    for (const a of this.all) { if (HOME[a.name]) a.at(...HOME[a.name]); a.r = GIRTH[a.name] || 0.34; a.others = this.all; } this.helper?.at(4.45, -1.12, -PI / 2);
     if (this.helper) this.pole();
     this.ready = true; this.scene(this.mode, this.data); this.staff(this.night, this.up || {});
     for (const a of this.all) { a.update(0.016); }
@@ -57,7 +59,7 @@ export class Crew {
   }
   /** Clears away whatever somebody was working on when their script is cut short. */
   tidy(a) { a.drop(); a.work?.removeFromParent(); a.work = null; }
-  home(a) { this.tidy(a); a.strike('rest'); a.looking = null; a.stack = null; a.root.position.y = DECK; const at = { runner: [-4.6, -4.4, PI], wrapper: [COUNTER.x, -3.74, 0], loader: [2.5, -3.85, PI], press: [LINE.press + 0.62, -3.8, PI], supervisor: [-3.95, -2.2, 0] }[a.name]; a.at(...at, DECK); if (a === this.boss) this.setTheBoard(); }
+  home(a) { this.tidy(a); a.strike('rest'); a.looking = null; a.stack = null; a.root.position.y = DECK; a.at(...HOME[a.name], DECK); if (a === this.boss) this.setTheBoard(); }
   bare(a) { a.hold('L', null); a.hold('R', null); a.looking = null; }
   free(a) { if (this.key === a) this.key = null; }
   *enter(a) { while (this.key && this.key !== a) { a.strike('rest'); yield; } this.key = a; }
@@ -67,17 +69,17 @@ export class Crew {
   /** Shelf to hopper, with a stop at the rocking horse now and then. */
   *runnerJob(a) {
     for (let n = 0; ; n++) {
-      if (n % 5 === 3) { yield* a.go([[-4.95, -3.75], [-5.02, -3.2]], { yaw: -2.0 }); a.looking = () => V(-5.8, DECK + 0.7, -2.85); a.reach.L = null; a.strike('lever'); yield* a.wait(0.5); this.set.rock = 1; yield* a.wait(0.9); a.strike('nod'); yield* a.wait(1.6); a.looking = null; a.strike('rest'); }
-      const x = -5.35 + (n % 3) * 0.38, shelf = DECK + 1.1; yield* a.go([[-4.75, -3.95], [x, -4.92]], { yaw: PI });
-      a.looking = () => V(x, shelf + 0.1, -5.6); yield* a.wait(0.5 + (n % 2) * 0.5); const toy = (a.work = toyMesh(n)), sz = toy.userData.size; this.root.add(toy); toy.position.set(x, shelf - 0.18, -5.42); yield* a.take(toy, sz); a.looking = null;
+      if (n % 5 === 3) { yield* a.go([[-6.3, -5.4], [-6.35, -4.55]], { yaw: -0.35 }); a.looking = () => V(-6.9, DECK + 0.7, -3.1); a.reach.L = null; a.strike('lever'); yield* a.wait(0.5); this.set.rock = 1; yield* a.wait(0.9); a.strike('nod'); yield* a.wait(1.6); a.looking = null; a.strike('rest'); }
+      const x = -6.95 + (n % 3) * 0.42, shelf = DECK + 1.1, zs = BACK + 1.48; yield* a.go([[-5.75, -6.0], [x, zs]], { yaw: PI });
+      a.looking = () => V(x, shelf + 0.1, BACK + 0.8); yield* a.wait(0.5 + (n % 2) * 0.5); const toy = (a.work = toyMesh(n)), sz = toy.userData.size; this.root.add(toy); toy.position.set(x, shelf - 0.18, zs - 0.5); yield* a.take(toy, sz); a.looking = null;
       if (n % 3 === 1) { a.looking = () => toy.getWorldPosition(V()); yield* a.wait(1.3); a.looking = null; }                       // has a good look at it first
-      yield* a.go([[-4.6, -4.0], [-3.87, -3.92]], { yaw: PI, speed: 0.85 }); a.looking = () => V(-3.87, LINE.y + 0.6, LINE.z); const o = yield* a.put(this.root, -3.87, LINE.y + 0.62, LINE.z + 0.28); a.looking = null; a.work = null; if (o) this.set.swallow(o); this.set.sackHit = 0; this.set.queue = Math.min(2, this.set.queue + 1); yield* a.wait(0.4 + Math.random());
+      yield* a.go([[-5.75, -6.0], [HOP, AISLE + 0.05]], { yaw: PI, speed: 0.85 }); a.looking = () => V(HOP, LINE.y + 0.6, LINE.z); const o = yield* a.put(this.root, HOP, LINE.y + 0.62, LINE.z + 0.28); a.looking = null; a.work = null; if (o) this.set.swallow(o); this.set.queue = Math.min(2, this.set.queue + 1); yield* a.wait(0.4 + Math.random());
     }
   }
   /** Wraps at the counter, turns round and puts the result on the line. */
   *wrapperJob(a) {
     for (let n = 0; ; n++) {
-      const toy = (a.work = toyMesh(n + 1)), sz = toy.userData.size, y = COUNTER.top, z = -3.18; toy.position.set(COUNTER.x, y, z); this.root.add(toy); yield* a.go([[COUNTER.x, -3.72]], { yaw: 0 });
+      const toy = (a.work = toyMesh(n + 1)), sz = toy.userData.size, y = COUNTER.top, z = COUNTER.z - 0.16; toy.position.set(COUNTER.x, y, z); this.root.add(toy); yield* a.go([[COUNTER.x, COUNTER.z - 0.74]], { yaw: 0 });
       a.strike('wrap'); yield* a.wait((3.4 + Math.random() * 2) / this.hurry); toy.removeFromParent(); const box = (a.work = parcelMesh(n + 2, sz.x + 0.06, sz.y + 0.02, sz.z + 0.08)); box.position.set(COUNTER.x, y, z); this.root.add(box); yield* a.wait(1.6 / this.hurry); a.strike('rest');
       if (n % 3 === 2) { a.looking = this.nosy(a); yield* a.wait(1.1); a.looking = null; }
       yield* a.take(box, box.userData.size); while (!this.set.clearAt(COUNTER.x, 0.8)) yield; yield* a.turn(PI); while (!this.set.clearAt(COUNTER.x, 0.45)) yield; this.set.pause = 0.7; const o = yield* a.put(this.root, COUNTER.x, LINE.y, LINE.z + 0.16); a.work = null; if (o) this.set.items.push(o); yield* a.wait(0.2);
@@ -87,16 +89,16 @@ export class Crew {
   /** Takes presents off the line and walks them to Santa's sack. */
   *loaderJob(a) {
     for (let n = 0; ; n++) {
-      yield* a.go([[2.5, -3.84]], { yaw: PI }); let m; a.looking = () => V(clamp((this.set.items[0]?.position.x ?? 1.5), 1, 2.8), LINE.y + 0.2, LINE.z); while (!(m = this.set.nearest(2.5, 0.05))) yield; a.looking = null;
-      this.set.pause = 1.1; yield* a.take(m, m.userData.size); this.set.pick(m); yield* a.go([[2.85, -3.8]], { speed: 0.9 }); yield* this.enter(a);
-      yield* a.go([[3.45, -3.6], [4.15, -3.35], [4.6, -3.08]], { yaw: Math.atan2(SACK.x - 4.6, SACK.z + 3.08), speed: 0.9 }); a.looking = () => V(SACK.x, DECK + 1, SACK.z); const o = yield* a.put(this.root, SACK.x - 0.03, DECK + SACK.mouth, SACK.z - 0.12, 0.4); a.looking = null; if (o) this.set.swallow(o);
+      yield* a.go([[3.05, AISLE]], { yaw: PI }); let m; a.looking = () => V(clamp((this.set.items[0]?.position.x ?? 2), 1.6, 3.4), LINE.y + 0.2, LINE.z); while (!(m = this.set.nearest(3.05, 0.05))) yield; a.looking = null;
+      this.set.pause = 1.1; yield* a.take(m, m.userData.size); this.set.pick(m); yield* a.go([[3.3, -5.2]], { speed: 0.9 }); yield* this.enter(a);
+      yield* a.go([[4.4, -4.1], SIDE], { yaw: Math.atan2(SACK.x - SIDE[0], SACK.z - SIDE[1]), speed: 0.9 }); a.looking = () => V(SACK.x, SACK.top, SACK.z); const o = yield* a.put(this.root, DROP[0], SACK.top + 0.12, DROP[1], 0.4); a.looking = null; if (o) this.set.swallow(o, true);
       if (n % 3 === 1) { this.set.sackHit = 0.7; yield* a.act('belt', 0.7); } else if (n % 3 === 2) { a.looking = () => V(TREE.x, TREE.y + 1.6, TREE.z); yield* a.wait(1.5); a.looking = null; }
-      yield* a.go([[4.15, -3.35], [3.3, -3.65], [2.85, -3.8]]); this.free(a); yield* a.go([[2.5, -3.84]]);
+      yield* a.go([[4.4, -4.1], [3.3, -5.2]]); this.free(a); yield* a.go([[3.05, AISLE]]);
     }
   }
   /** Minds the press: pulls the crank when a present is underneath, otherwise checks what goes by. */
   *pressJob(a) {
-    const x = LINE.press + 0.62; for (;;) { yield* a.go([[x, -3.82]], { yaw: PI }); const m = this.set.items.find((i) => i.position.x < LINE.press && i.position.x > LINE.press - 0.5);
+    const x = LINE.press + 0.62; for (;;) { yield* a.go([[x, AISLE]], { yaw: PI }); const m = this.set.items.find((i) => i.position.x < LINE.press && i.position.x > LINE.press - 0.5);
       if (m) { a.looking = () => m.position; a.reach.R = () => V(x, LINE.y + 0.66, LINE.z + 0.56); while (m.position.x < LINE.press - 0.05 && this.set.items.includes(m)) yield; for (let t = 0; t < 0.4;) { t += yield; this.set.pull = t / 0.4; } yield* a.wait(0.25); a.release(); for (let t = 0; t < 0.4;) { t += yield; this.set.pull = 1 - t / 0.4; } this.set.pull = 0; a.looking = null; }
       else yield* a.act(['read', 'hips', 'rest'][(a.t | 0) % 3], 0.9); }
   }
@@ -104,12 +106,12 @@ export class Crew {
 
   // ------------------------------------------------------------ the supervisor
   *bossJob(a) {
-    const spot = [-3.95, -2.2], rail = [-3.2, -2.12]; let k = 0, last = ''; yield* a.go([spot], { yaw: 0.35 });
+    const spot = HOME.supervisor.slice(0, 2), rail = [-3.0, -2.45]; let k = 0, last = ''; yield* a.go([spot], { yaw: 0.35 });
     for (;;) {
       let next; do next = ['read', 'write', 'crossed', 'clock', 'rail', 'desk', 'shake', 'board'][(Math.random() * 8) | 0]; while (next === last); last = next; k++;
       if (next === 'clock') { yield* a.turn(1.0); a.looking = CLOCK; a.strike('board'); yield* a.wait(1.8); a.looking = null; yield* a.act('write', 1.4); yield* a.turn(0.35); }
       else if (next === 'rail') { yield* a.go([rail], { yaw: 0.75, speed: 0.75 }); a.looking = this.nosy(a); yield* a.act('board', 2.4); a.looking = null; yield* a.act(Math.random() < 0.5 ? 'write' : 'shake', 2); yield* a.go([spot], { yaw: 0.35, speed: 0.75 }); }
-      else if (next === 'desk') { yield* a.go([[-4.5, -2.02]], { yaw: PI, speed: 0.75 }); yield* a.act('read', 2); yield* a.go([spot], { yaw: 0.35, speed: 0.75 }); }
+      else if (next === 'desk') { yield* a.go([[-5.35, -2.95]], { yaw: PI, speed: 0.75 }); yield* a.act('read', 2); yield* a.go([spot], { yaw: 0.35, speed: 0.75 }); }
       else if (next === 'crossed') { a.props.forEach((p) => (p.obj.visible = false)); a.looking = Math.random() < 0.6 ? this.nosy(a) : null; yield* a.act('crossed', 3.2); a.looking = null; a.props.forEach((p) => (p.obj.visible = true)); }
       else yield* a.act(next, 1.6 + Math.random() * 1.8); yield* a.wait(0.5 + Math.random() * 1.2);
     }
@@ -138,12 +140,12 @@ export class Crew {
       yield* a.wait(0.9);
     }
   }
-  *santaLeaves(a) { this.bare(a); if (a.root.position.z > BACK) { yield* a.go([[3.3, LANE]], { speed: 1.25 }); yield* this.enter(a); if (!this.sulk) yield* this.checkSack(a); yield* a.go([[3.75, -3.1, DECK], [3.95, -4.1, DECK], [3.95, -5.35, FLOOR], [DOOR.x, BACK + 0.75, FLOOR]], { speed: 1.1 }); this.set.doorWant = 1; yield* a.wait(0.5); yield* a.go([OUT], { speed: 1.1 }); this.set.doorWant = 0; this.free(a); } a.root.visible = false; }
-  *checkSack(a) { yield* a.go([[4.0, -2.55]], { yaw: Math.atan2(SACK.x - 4, SACK.z + 2.55) }); a.looking = () => V(SACK.x, DECK + 1, SACK.z); a.reach.R = () => V(SACK.x - 0.28, DECK + 1.15, SACK.z - 0.05); yield* a.wait(0.5); this.set.sackHit = 0.8; yield* a.wait(0.7); a.release(); a.looking = null; yield* a.act('nod', 1.2); }
+  *santaLeaves(a) { this.bare(a); if (a.root.position.z > BACK) { yield* a.go([[3.0, LANE]], { speed: 1.25 }); yield* this.enter(a); if (!this.sulk) yield* this.checkSack(a); yield* a.go([[4.75, -4.2, DECK], [STAIRS.x, STAIRS.z0 + 1.3, DECK], [STAIRS.x, STAIRS.z0 - 0.25, FLOOR], [DOOR.x, BACK + 0.9, FLOOR]], { speed: 1.1 }); this.set.doorWant = 1; yield* a.wait(0.5); yield* a.go([OUT], { speed: 1.1 }); this.set.doorWant = 0; this.free(a); } a.root.visible = false; }
+  *checkSack(a) { yield* a.go([[4.85, -2.95]], { yaw: Math.atan2(SACK.x - 4.85, SACK.z + 2.95) }); a.looking = () => V(SACK.x, SACK.top, SACK.z); a.reach.R = () => V(SACK.x - 0.6, SACK.top + 0.14, SACK.z - 0.62); yield* a.wait(0.5); this.set.sackHit = 0.8; yield* a.wait(0.7); a.release(); a.looking = null; yield* a.act('nod', 1.2); }
   *santaComes(a, speed = 1.1) { this.bare(a); a.strike('rest'); if (a.root.position.z < BACK + 0.2 || !a.root.visible) { a.at(OUT[0], OUT[1], 0, FLOOR); a.root.visible = true; yield* this.enter(a); this.set.doorWant = 1; yield* a.wait(0.35); yield* a.go(UPSTAIRS.slice(0, 1), { speed }); this.set.doorWant = 0; yield* a.go(UPSTAIRS.slice(1), { speed }); } }
   /** Comes in, looks over the bench from behind the counter, and leaves again by way of the sack. */
   *santaVisit(a) {
-    yield* this.santaComes(a); yield* a.go([[2.35, LANE]], { yaw: 0 }); this.free(a); a.looking = () => V(STATIONS[1].x - 0.6, 0.2, 0.3); yield* a.act('hips', 2.2); a.looking = null; a.hold('L', board(), [0.04, 0.2, 0.05], [-0.7, 0.2, 0]); yield* a.act('read', 1.8);
+    yield* this.santaComes(a); yield* a.go([[2.4, LANE]], { yaw: 0 }); this.free(a); a.looking = () => V(STATIONS[1].x - 0.6, 0.2, 0.3); yield* a.act('hips', 2.2); a.looking = null; a.hold('L', board(), [0.04, 0.2, 0.05], [-0.7, 0.2, 0]); yield* a.act('read', 1.8);
     yield* a.go([[0.9, LANE]], { yaw: -0.1 }); a.looking = this.nosy(a); yield* a.act('board', 2.4); a.looking = null; const s = this.shift, good = s && s.stats.delivered >= s.stats.tears + s.stats.escapes; yield* a.act(good ? 'nod' : 'shake', 1.5); a.hold('L', null); if (Math.random() < 0.5) { a.hold('R', watch(), [0.02, 0.02, 0.1], [-0.5, 0, 0]); yield* a.act('watch', 1.8); a.hold('R', null); }
     this.sulk = !good; yield* this.santaLeaves(a); this.santaCd = 30 + Math.random() * 20;
   }
@@ -153,9 +155,9 @@ export class Crew {
     for (let k = 0; ; k++) { if (grade === 'great') { yield* a.act('thumb', 3); yield* a.act('clap', 1.8); yield* a.act('hips', 2.4); } else if (grade === 'fine') { yield* a.act('nod', 1.8); yield* a.act('hips', 3); } else { a.hold('L', board(), [0.04, 0.2, 0.05], [-0.7, 0.2, 0]); yield* a.act('read', 3.4); yield* a.act('sigh', 1.7); yield* a.act('shake', 1.5); a.hold('L', null); } yield* a.wait(0.8); }
   }
   finale() {
-    const cast = [[this.santa, 2.95, -2.3, 0.05], [this.boss, 1.45, -2.25, 0.25], [this.runner, 2.05, -2.95, 0.1], [this.wrapper, 3.95, -2.45, -0.1], [this.loader, 0.65, -2.65, 0.3], [this.press, 4.3, -3.2, -0.15], [this.helper, -0.1, -2.35, 0.35]];
+    const cast = [[this.santa, 2.85, -2.7, 0.05], [this.boss, 1.45, -2.5, 0.25], [this.runner, 2.0, -3.75, 0.1], [this.wrapper, 4.05, -2.6, -0.1], [this.loader, 0.6, -3.1, 0.3], [this.press, 4.35, -3.75, -0.15], [this.helper, -0.1, -2.5, 0.35]];
     for (const [a, x, z, yaw] of cast) { if (!a || (a === this.helper && !this.level)) continue; this.tidy(a); a.root.visible = true; a.off = false; a.at(x, z, yaw, DECK); this.bare(a); a.release(); a.script = this.party(a); }
-    this.stop = () => this.staff(this.night, this.up);
+    for (let i = this.set.inBag; i < 17; i++) this.set.stuff(i % 5); this.stop = () => { this.staff(this.night, this.up); this.set.clearPile(); };
   }
   *party(a) {
     if (a === this.santa) { yield* a.act('hips', 1); yield* a.act('thumb', 2); yield* a.act('cheer', 2.6); yield* a.act('clap', 60); }
@@ -177,7 +179,7 @@ export class Crew {
   }
   /** Acts out what the hired assistant has just done: the lever for a dispatch, the padded pole for paper, tape and bows. */
   assist(d) {
-    const a = this.helper; if (!a || a.off) return; const st = STATIONS[d.station]; if (d.act === 'ship') { a.stickT = 0; a.leverT = 0.9; a.looking = V(4.26, 0.4, -0.62); a.lookT = 0.9; } else { a.stickT = 0.75; a.stickAt = V(st.x + ({ L: -0.45, R: 0.45 }[d.side] ?? 0.1), 0.62, st.z + ({ F: 0.35, B: -0.35 }[d.side] ?? 0)); a.looking = a.stickAt; a.lookT = 0.8; }
+    const a = this.helper; if (!a || a.off) return; const st = STATIONS[d.station]; if (d.act === 'ship') { a.stickT = 0; a.leverT = 0.9; a.looking = V(LEVER.x, 0.4, LEVER.z); a.lookT = 0.9; } else { a.stickT = 0.75; a.stickAt = V(st.x + ({ L: -0.45, R: 0.45 }[d.side] ?? 0.1), 0.62, st.z + ({ F: 0.35, B: -0.35 }[d.side] ?? 0)); a.looking = a.stickAt; a.lookT = 0.8; }
   }
   start(shift) { this.shift = shift; this.once = {}; this.pokes = []; this.sayT = 6; this.last = null; this.set.clearPile(); }
   update(dt) {
@@ -188,5 +190,5 @@ export class Crew {
     if (h && this.stick) { const on = !h.off && h.stickT > 0 && this.mode !== 'finale'; this.stick.visible = on; if (on) { const p = this.p0 ??= V(); h.arm.R.H.getWorldPosition(p); const e = p.clone().lerp(h.stickAt, clamp((0.75 - h.stickT) * 5, 0.15, 1)), m = e.clone().sub(p), L = m.length(); this.rod.position.copy(p).addScaledVector(m, 0.5); this.rod.scale.y = L; this.rod.quaternion.setFromUnitVectors(V(0, 1, 0), m.normalize()); this.pad.position.copy(e); } }
   }
 }
-const MENU_SPOT = [-0.55, -2.25], REPORT_SPOT = [-0.4, LANE, 0.12];
+const HOP = LINE.x0 - 0.32, MENU_SPOT = [-0.55, -2.35], REPORT_SPOT = [-0.4, -2.45, 0.12];
 

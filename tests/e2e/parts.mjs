@@ -67,6 +67,7 @@ export const parts = {
     // tape
     await t.run(0.4); for (let i = 0; i < 30; i++) { await t.click(c); await t.run(0.06); } ok('clicking does not tape', (await t.stage()) === 'tape'); a = await next(); await pull(t, a.path, { stop: 0.62 }); await t.run(1); ok('a short strip does not count', (await t.stage()) === 'tape');
     a = await next(); const grow = []; await t.page.mouse.move(a.path[0].x, a.path[0].y); await t.page.mouse.down(); for (const p of a.path.slice(1)) { await t.page.mouse.move(p.x, p.y); await t.run(0.07); grow.push(await t.ev(() => __WH.game.floor.stations[0].hold.tape)); } await t.page.mouse.up(); await t.run(1); ok('tape grows along the seam and sticks', (await t.stage()) === 'bow' && grow.at(-1) > 0.9 && grow.filter((v) => v > 0.05 && v < 0.95).length > 3, grow.map((v) => v.toFixed(2)).join(' '));
+    ok('the roll is back on its stand, upright', await t.ev(() => { const r = __WH.game.floor.roll, p = r.position; return r.visible && Math.hypot(p.x - 1.18, p.y - 0.04, p.z - 1.86) < 0.03 && Math.abs(r.rotation.x) + Math.abs(r.rotation.y) + Math.abs(r.rotation.z) < 0.05; }));
     // bow and chute
     for (let i = 0; i < 20; i++) { await t.click(c); await t.run(0.06); } ok('clicking does not add a bow', (await t.stage()) === 'bow'); await act(t); await t.run(0.8); ok('a bow set on top stays', (await t.stage()) === 'done'); await t.shot('05-finished-present');
     for (let i = 0; i < 30; i++) { await t.click(c); await t.run(0.08); } ok('clicking a finished parcel does not ship it', await t.ev(() => __WH.shift.stats.delivered === 0)); await pull(t, [c, { x: c.x + 60, y: c.y }, { x: c.x + 40, y: c.y + 50 }], { speed: 200, dwell: 0.4 }); await t.run(1); ok('put down on the bench, it goes back to the mat', await t.ev(() => __WH.shift.stats.delivered === 0));
@@ -154,7 +155,7 @@ export const parts = {
   async staff(ok) {
     const t = await open(); await t.ev(() => { __WH.night(3, { elf: 2 }); __WH.clearBelt(); __WH.shift.timeLeft = 1e5; __WH.game.workshop.crew.santaCd = 1; });
     const r = await t.ev(() => {
-      const C = __WH.game.workshop.crew, st = {}, pairs = {}, at = (o) => { const e = o.matrixWorld.elements; return [e[12], e[13], e[14]]; };
+      const C = __WH.game.workshop.crew, st = {}, pairs = {}, bumps = {}, SOLID = { bench: [-3.05, 4.12, -1.62, 2.2], counter: [-1.9, 0.4, -5.36, -4.64], line: [-4.7, 3.95, -7.2, -6.25], desk: [-5.82, -4.88, -4.03, -3.47], paper: [0.55, 1.35, -5.0, -4.5], nutcracker: [-3.4, -2.7, -5.3, -4.6], tree: [6.3, 9.2, -7, -4], sack: [5.45, 6.9, -2.4, -1], shelves: [-7.9, -4.7, -8.8, -7.75], wallL: [-20, -8.4, -20, 20], wallR: [9.6, 20, -20, 20], railL: [4.2, 4.3, -6.75, -5.5], railR: [5.6, 5.7, -6.75, -5.5], horse: [-7.3, -6.5, -3.6, -2.6] }, at = (o) => { const e = o.matrixWorld.elements; return [e[12], e[13], e[14]]; };
       for (let i = 0; i < 30 * 75; i++) {
         for (const a of C.all) { a.p_ = [a.x, a.z]; a.f_ = ['LeftFoot', 'RightFoot'].map((k) => at(a.B[k])); } __WH.game.step(1 / 30); const v = C.all.filter((a) => a.root.visible);
         for (const a of v) {
@@ -162,12 +163,13 @@ export const parts = {
           if (d > 1e-4 && d < 0.3 && a.now.walk > 0.95) { const j = g[0] < g[1] ? 0 : 1; s.walk += d; s.slip += Math.hypot(f[j][0] - a.f_[j][0], f[j][2] - a.f_[j][2]); }
           const hand = at(a.B.LeftHand), arm = at(a.B.LeftArm); s.n++; if (a.pose === 'rest' && a.poseT > 0.5 && a.now.walk < 0.05 && !a.props.length && !a.load && !a.reach.both && !a.reach.L && !a.reach.R && Math.hypot(hand[0] - arm[0], hand[2] - arm[2]) > Math.abs(hand[1] - arm[1]) * 0.8) s.spread++;
         }
+        for (const a of v) for (const [k, [x0, x1, z0, z1]] of Object.entries(SOLID)) { const d = Math.hypot(Math.max(x0 - a.x, 0, a.x - x1), Math.max(z0 - a.z, 0, a.z - z1)), key = `${a.name}/${k}`; bumps[key] = Math.min(bumps[key] ?? 9, d); } if (C.santa.root.visible && C.santa.z < -8.2 && C.santa.z > -9.4) bumps['santa/doorframe'] = Math.min(bumps['santa/doorframe'] ?? 9, 0.75 - Math.abs(C.santa.x - 5));
         for (let x = 0; x < v.length; x++) for (let y = x + 1; y < v.length; y++) { const k = `${v[x].name}-${v[y].name}`; pairs[k] = Math.min(pairs[k] ?? 9, Math.hypot(v[x].x - v[y].x, v[x].z - v[y].z)); }
       }
-      return { st, pairs };
+      return { st, pairs, bumps };
     });
     const S = Object.entries(r.st), near = Object.entries(r.pairs).sort((a, b) => a[1] - b[1])[0]; ok('all seven are at work', S.length === 7, S.map(([k]) => k).join(' ')); ok('nobody walks through anybody', near[1] > (near[0].includes('santa') ? 0.8 : 0.5), `${near[0]} ${near[1].toFixed(2)}`);
-    ok('one foot is always on the floor', S.every(([, s]) => s.feet < 0.01)); const w = S.filter(([, s]) => s.walk > 3); ok('feet keep up with the ground', w.length >= 3 && w.every(([, s]) => s.slip / s.walk < 0.35), w.map(([k, s]) => `${k} ${((100 * s.slip) / s.walk).toFixed(0)}%`).join(' ')); ok('arms hang when they have nothing to do', S.every(([, s]) => s.spread / s.n < 0.03), S.map(([k, s]) => `${k} ${((100 * s.spread) / s.n).toFixed(1)}%`).join(' '));
+    { const need = (k) => (k.startsWith('santa/rail') ? 0.5 : k.startsWith('santa') ? 0.55 : k.startsWith('supervisor') ? 0.36 : 0.26), bad = Object.entries(r.bumps).filter(([k, d]) => d < need(k)); ok('nobody walks into walls or furniture', !bad.length, bad.map(([k, d]) => `${k} ${d.toFixed(2)}`).join(' ')); } ok('one foot is always on the floor', S.every(([, s]) => s.feet < 0.01)); const w = S.filter(([, s]) => s.walk > 3); ok('feet keep up with the ground', w.length >= 3 && w.every(([, s]) => s.slip / s.walk < 0.35), w.map(([k, s]) => `${k} ${((100 * s.slip) / s.walk).toFixed(0)}%`).join(' ')); ok('arms hang when they have nothing to do', S.every(([, s]) => s.spread / s.n < 0.03), S.map(([k, s]) => `${k} ${((100 * s.spread) / s.n).toFixed(1)}%`).join(' '));
     // remarks: at most one per cooldown unless it is a milestone, never the same one twice running
     const said = await t.ev(() => { const C = __WH.game.workshop.crew, g = { id: 'cat', x: 0, z: 0 }; C.log = []; C.sayT = 0; for (let i = 0; i < 80; i++) { C.event('leftDesk', { gift: g }); C.event('wrongTool', { gift: g }); __WH.run(1); } return C.log; });
     ok('the supervisor does not go on about it', said.length >= 2 && said.length <= 4 && said.every((s, i) => !i || (s[0] !== said[i - 1][0] && s[1] - said[i - 1][1] >= 25)), said.map((s) => `${s[0]}@${s[1].toFixed(0)}`).join(' '));

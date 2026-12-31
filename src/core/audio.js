@@ -1,4 +1,4 @@
-// Every sound is synthesised here; no samples. If public/assets/audio/workshop.ogg exists it replaces the built-in music box.
+// Every sound is synthesised here; no samples. If public/assets/audio/workshop.ogg exists it replaces the built-in band.
 export class AudioManager {
   constructor(settings) { this.s = settings; this.last = {}; this.ctx = null; this.belt = 0; }
   /** Browsers only allow sound after a gesture. */
@@ -16,9 +16,9 @@ export class AudioManager {
     const c = this.ctx, t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.02);
   }
-  hiss(f, { to = f, q = 1, dur = 0.2, vol = 0.2, at = 0, type = 'bandpass', attack = 0.01 } = {}) {
+  hiss(f, { to = f, q = 1, dur = 0.2, vol = 0.2, at = 0, type = 'bandpass', attack = 0.01, out = this.fx } = {}) {
     const c = this.ctx, t = c.currentTime + at, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(Math.max(30, to), t + dur);
-    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(b).connect(g).connect(this.fx); s.start(t, Math.random()); s.stop(t + dur + 0.02);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(b).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + dur + 0.02);
   }
   play(name, arg = 0) {
     if (!this.ctx || this.ctx.state !== 'running') return;
@@ -27,35 +27,67 @@ export class AudioManager {
   }
   motor() { const c = this.ctx, o = c.createOscillator(), n = c.createBufferSource(), f = c.createBiquadFilter(); this.beltGain = c.createGain(); this.beltGain.gain.value = 0; o.type = 'sawtooth'; o.frequency.value = 46; n.buffer = this.noise; n.loop = true; f.type = 'lowpass'; f.frequency.value = 230; const ng = c.createGain(); ng.gain.value = 0.5; n.connect(ng).connect(f); o.connect(f); f.connect(this.beltGain).connect(this.fx); o.start(); n.start(); }
   setBelt(on) { if (this.ctx && on !== this.belt) { this.belt = on; this.beltGain.gain.setTargetAtTime(on ? 0.05 : 0, this.ctx.currentTime, 0.12); } }
+  /** Our own arrangements of old carols everybody knows, all long in the public domain. Sleigh bells, glockenspiel, plucked
+   *  strings, a warm pad and an upright bass, played live by the browser; the tunes take turns. */
   async music() {
     try {
       const r = await fetch(`${import.meta.env.BASE_URL}assets/audio/workshop.ogg`), type = r.headers.get('content-type') || '';
       if (r.ok && !type.includes('html')) { const b = await this.ctx.decodeAudioData(await r.arrayBuffer()), s = this.ctx.createBufferSource(); s.buffer = b; s.loop = true; s.connect(this.mus); s.start(); return; }
-    } catch { /* fall through to the music box */ }
-    // an original little waltz for music box and bass, varied a bit every time round
-    const chords = [[0, 4, 7], [9, 12, 16], [5, 9, 12], [7, 11, 14], [0, 4, 7], [4, 7, 11], [5, 9, 14], [7, 11, 17]], beat = 0.36, hz = (n) => 261.63 * 2 ** (n / 12); let bar = 0, next = this.ctx.currentTime + 0.2;
-    const tick = () => {
-      while (next < this.ctx.currentTime + 0.9) {
-        const ch = chords[bar % 8], at = next - this.ctx.currentTime, bell = (n, t, v) => { this.tone(hz(n + 12), { dur: 1.1, vol: v, at: at + t, out: this.mus }); this.tone(hz(n + 24) * 1.003, { dur: 0.5, vol: v * 0.35, at: at + t, out: this.mus }); };
-        this.tone(hz(ch[0] - 24), { type: 'triangle', dur: 0.7, vol: 0.2, at, out: this.mus }); for (const k of [1, 2]) for (const n of [ch[1], ch[2]]) this.tone(hz(n - 12), { type: 'triangle', dur: 0.22, vol: 0.05, at: at + beat * k, out: this.mus });
-        const v = Math.floor(bar / 8) % 3, line = [[2, 1, 2], [2, 0, 1], [1, 2, 0]][(bar + v) % 3]; if (bar % 16 !== 15) line.forEach((i, k) => { if (Math.random() < (k ? 0.75 : 1)) bell(ch[i] + (v === 2 && k === 2 ? 12 : 0), beat * k, 0.12); if (Math.random() < 0.22) bell(ch[(i + 1) % 3], beat * (k + 0.5), 0.07); });
-        next += beat * 3; bar++;
-      }
-    };
-    tick(); setInterval(() => this.ctx.state === 'running' && tick(), 300);
+    } catch { /* no recording: the band plays */ }
+    const c = this.ctx, hall = c.createConvolver(), wet = c.createGain(), n = c.sampleRate * 1.6, ir = c.createBuffer(2, n, c.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3.2; } hall.buffer = ir; wet.gain.value = 0.22; this.band = c.createGain(); this.band.connect(this.mus); this.band.connect(hall); hall.connect(wet).connect(this.mus);
+    let song = 0, bar = 0, next = c.currentTime + 0.25, S = SONGS[0];
+    const tick = () => { while (next < c.currentTime + 1.1) { this.bar(S, bar, next - c.currentTime); next += (S.beats * 60) / S.bpm; if (++bar >= S.bars.length * 2) { bar = 0; S = SONGS[++song % SONGS.length]; next += 0.5; } } };
+    tick(); setInterval(() => { if (c.state !== 'running') return; if (next < c.currentTime) next = c.currentTime + 0.1; tick(); }, 300);
+  }
+  /** One bar of a song: [chord, 'note:beats ...']. The second time round the tune goes up to the bells and the strings answer. */
+  bar(S, i, at) {
+    const [chord, line] = S.bars[i % S.bars.length], beat = 60 / S.bpm, again = i >= S.bars.length, o = this.band, hz = (m) => 440 * 2 ** ((m - 69) / 12), root = CHORDS[chord][0], tri = CHORDS[chord].slice(1);
+    const pluck = (m, t, v, d = 0.5) => { this.tone(hz(m), { type: 'triangle', dur: d, vol: v, at: at + t, out: o }); this.tone(hz(m) * 2, { dur: d * 0.4, vol: v * 0.3, at: at + t, out: o }); };
+    const bell = (m, t, v) => { this.tone(hz(m), { dur: 1.3, vol: v, at: at + t, attack: 0.002, out: o }); this.tone(hz(m) * 2.76, { dur: 0.35, vol: v * 0.22, at: at + t, attack: 0.002, out: o }); this.tone(hz(m) * 4.07, { dur: 0.16, vol: v * 0.12, at: at + t, attack: 0.002, out: o }); };
+    let t = 0; for (const w of line.split(' ')) { const [p, len] = w.split(':'), L = +len; if (p !== '-') { const m = NOTE(p); bell(m + 12, t * beat, again ? 0.15 : 0.11); if (!again) pluck(m, t * beat, 0.13, Math.min(1.2, L * beat * 1.1)); else if (L >= 1) pluck(m - 3 - (tri.includes((m - 4) % 12) ? 1 : 0), t * beat, 0.05, L * beat); } t += L; }
+    for (let b = 0; b < S.beats; b++) {
+      const strong = b === 0 || (S.beats === 4 && b === 2); if (strong) { const m = 36 + ((root + (b ? 7 : 0)) % 12); this.tone(hz(m), { type: 'triangle', dur: beat * 1.5, vol: 0.24, at: at + b * beat, out: o }); this.tone(hz(m) * 2, { dur: beat * 0.8, vol: 0.07, at: at + b * beat, out: o }); } else for (const q of tri) pluck(60 + q, b * beat, 0.035, 0.22);
+      // sleigh bells: a bright shake on the beat, a lighter one between
+      for (const [d, v] of [[0, strong ? 0.05 : 0.036], [0.5, 0.02]]) { this.hiss(8200, { dur: 0.09, vol: v, at: at + (b + d) * beat, type: 'highpass', q: 0.8, out: o }); this.tone(5200 + (b % 2) * 340, { dur: 0.07, vol: v * 0.16, at: at + (b + d) * beat, out: o }); }
+    }
+    for (const q of tri) this.tone(hz(60 + q), { dur: S.beats * beat * 1.05, vol: 0.022, at, attack: 0.25, out: o });
   }
 }
-const GAP = { thud: 0.12, scratch: 0.12, card: 0.06, rustle: 0.05, tape: 0.09, hover: 0.05, bounce: 0.16, warn: 0.3, coin: 0.03, chatter: 0.3, tick: 0.2, fold: 0.05 };
+const NOTE = (p) => { const m = /^([A-G])(#|b)?(\d)$/.exec(p); return 12 * (+m[3] + 1) + { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] === '#' ? 1 : m[2] ? -1 : 0); };
+const CHORDS = { G: [7, 7, 11, 14], C: [0, 4, 7, 12], D: [2, 6, 9, 14], D7: [2, 6, 9, 12], A: [9, 4, 9, 13], Em: [4, 4, 7, 11], Am: [9, 4, 9, 12], B: [11, 6, 11, 15], F: [5, 5, 9, 12], G7: [7, 7, 11, 17] };
+const SONGS = [
+  { bpm: 176, beats: 4, bars: [   // Jingle Bells (J. Pierpont, 1857), verse and chorus
+    ['G', 'D4:1 B4:1 A4:1 G4:1'], ['G', 'D4:3 D4:.5 D4:.5'], ['G', 'D4:1 B4:1 A4:1 G4:1'], ['C', 'E4:4'], ['C', 'E4:1 C5:1 B4:1 A4:1'], ['D7', 'F#4:4'], ['D7', 'D5:1 D5:1 C5:1 A4:1'], ['G', 'B4:4'],
+    ['G', 'D4:1 B4:1 A4:1 G4:1'], ['G', 'D4:4'], ['G', 'D4:1 B4:1 A4:1 G4:1'], ['C', 'E4:3 E4:1'], ['C', 'E4:1 C5:1 B4:1 A4:1'], ['D7', 'D5:1 D5:1 D5:1 D5:1'], ['D7', 'E5:1 D5:1 C5:1 A4:1'], ['G', 'G4:2 D5:2'],
+    ['G', 'B4:1 B4:1 B4:2'], ['G', 'B4:1 B4:1 B4:2'], ['G', 'B4:1 D5:1 G4:1.5 A4:.5'], ['G', 'B4:4'], ['C', 'C5:1 C5:1 C5:1.5 C5:.5'], ['G', 'C5:1 B4:1 B4:1 B4:.5 B4:.5'], ['A', 'B4:1 A4:1 A4:1 B4:1'], ['D', 'A4:2 D5:2'],
+    ['G', 'B4:1 B4:1 B4:2'], ['G', 'B4:1 B4:1 B4:2'], ['G', 'B4:1 D5:1 G4:1.5 A4:.5'], ['G', 'B4:4'], ['C', 'C5:1 C5:1 C5:1.5 C5:.5'], ['G', 'C5:1 B4:1 B4:1 B4:.5 B4:.5'], ['D7', 'D5:1 D5:1 C5:1 A4:1'], ['G', 'G4:4']] },
+  { bpm: 162, beats: 3, bars: [   // We Wish You a Merry Christmas (English, traditional); the upbeat sits at the end of the bar before
+    ['G', '-:2 D4:1'], ['G', 'G4:1 G4:.5 A4:.5 G4:.5 F#4:.5'], ['C', 'E4:1 E4:1 E4:1'], ['A', 'A4:1 A4:.5 B4:.5 A4:.5 G4:.5'], ['D', 'F#4:1 D4:1 D4:1'], ['B', 'B4:1 B4:.5 C5:.5 B4:.5 A4:.5'], ['Em', 'G4:1 E4:1 D4:.5 D4:.5'], ['C', 'E4:1 A4:1 F#4:1'], ['G', 'G4:2 D4:1'],
+    ['G', 'G4:1 G4:1 G4:1'], ['D', 'F#4:2 F#4:1'], ['A', 'G4:1 F#4:1 E4:1'], ['D', 'D4:2 A4:1'], ['B', 'B4:1 A4:1 G4:1'], ['D', 'D5:1 D4:1 D4:.5 D4:.5'], ['C', 'E4:1 A4:1 F#4:1'], ['G', 'G4:3']] },
+  { bpm: 168, beats: 4, bars: [   // Deck the Halls (Welsh, 16th century)
+    ['C', 'G5:1.5 F5:.5 E5:1 D5:1'], ['C', 'C5:1 D5:1 E5:1 C5:1'], ['G', 'D5:.5 E5:.5 F5:.5 D5:.5 E5:1.5 D5:.5'], ['C', 'C5:1 B4:1 C5:2'], ['C', 'G5:1.5 F5:.5 E5:1 D5:1'], ['C', 'C5:1 D5:1 E5:1 C5:1'], ['G', 'D5:.5 E5:.5 F5:.5 D5:.5 E5:1.5 D5:.5'], ['C', 'C5:1 B4:1 C5:2'],
+    ['G7', 'D5:1.5 E5:.5 F5:1 D5:1'], ['C', 'E5:1.5 F5:.5 G5:1 D5:1'], ['C', 'E5:.5 F#5:.5 G5:1 A5:.5 B5:.5 C6:1'], ['G', 'B5:1 A5:1 G5:2'], ['C', 'G5:1.5 F5:.5 E5:1 D5:1'], ['C', 'C5:1 D5:1 E5:1 C5:1'], ['F', 'A5:.5 A5:.5 A5:.5 A5:.5 G5:1.5 F5:.5'], ['C', 'E5:1 D5:1 C5:2']] },
+];
+/** Paper is a crowd of tiny crackles, not one hiss: n of them, scattered over dur, sliding from f to g. */
+const crinkle = (a, n, dur, f, g, vol) => { for (let i = 0; i < n; i++) { const u = (i + Math.random()) / n; a.hiss((f + (g - f) * u) * (0.7 + Math.random() * 0.7), { dur: 0.012 + Math.random() * 0.026, vol: vol * (0.35 + Math.random() * 0.65) * (1 - u * 0.3), at: u * dur, q: 1.4 + Math.random() * 3, attack: 0.001 }); } };
+const GAP = { thud: 0.12, scratch: 0.12, card: 0.06, rustle: 0.05, tape: 0.05, stick: 0.05, hover: 0.05, bounce: 0.16, warn: 0.3, coin: 0.03, chatter: 0.3, tick: 0.2, fold: 0.05 };
 const SOUNDS = {
   hover: (a) => a.tone(900, { to: 1000, dur: 0.04, vol: 0.03 }), click: (a) => { a.tone(520, { to: 300, type: 'triangle', dur: 0.07, vol: 0.16 }); a.hiss(2600, { dur: 0.03, vol: 0.06 }); },
   bell: (a) => [0, 0.13].forEach((at) => { a.tone(1568, { dur: 0.6, vol: 0.1, at }); a.tone(3951, { dur: 0.3, vol: 0.04, at }); }),
   grab: (a) => a.hiss(700, { to: 1200, dur: 0.08, vol: 0.12 }), drop: (a) => { a.tone(150, { to: 70, dur: 0.11, vol: 0.28 }); a.hiss(500, { dur: 0.05, vol: 0.08 }); },
-  tool: (a) => { a.tone(420, { to: 620, type: 'triangle', dur: 0.08, vol: 0.12 }); }, place: (a) => { a.tone(130, { to: 60, dur: 0.14, vol: 0.32 }); a.hiss(2400, { to: 1200, dur: 0.18, vol: 0.12 }); },
-  fold: (a, i) => { a.hiss(1700 + i * 350, { to: 4200, dur: 0.17, vol: 0.2, q: 0.7 }); a.hiss(5200, { dur: 0.05, vol: 0.1, at: 0.13 }); }, rustle: (a) => { for (let i = 0; i < 3; i++) a.hiss(2500 + Math.random() * 2500, { dur: 0.05, vol: 0.07, at: i * 0.045 }); },
+  tool: (a) => { a.tone(420, { to: 620, type: 'triangle', dur: 0.08, vol: 0.12 }); }, place: (a) => { a.tone(130, { to: 60, dur: 0.14, vol: 0.32 }); crinkle(a, 10, 0.18, 3000, 1500, 0.14); },
+  // a sheet swept over, creased with a thumb and patted flat; each fold of a parcel a step higher than the last
+  fold: (a, i) => { a.hiss(1300 + i * 220, { to: 3600, dur: 0.2, vol: 0.13, q: 0.6, attack: 0.05 }); crinkle(a, 12, 0.2, 2400, 5200, 0.42); a.hiss(3400, { to: 6400, dur: 0.12, vol: 0.13, q: 1.6, at: 0.19, attack: 0.03 }); a.tone(210 + i * 18, { to: 95, dur: 0.09, vol: 0.22, at: 0.3 }); a.tone(784 * [1, 1.125, 1.25, 1.5][i % 4], { dur: 0.28, vol: 0.045, at: 0.3 }); },
+  rustle: (a) => { crinkle(a, 9, 0.14, 2200, 4600, 0.42); a.hiss(1500, { to: 2300, dur: 0.12, vol: 0.13, q: 0.6, attack: 0.04 }); },
   tear: (a) => { for (let i = 0; i < 7; i++) a.hiss(900 + i * 420, { dur: 0.05, vol: 0.2, at: i * 0.028, q: 0.6 }); a.tone(220, { to: 90, type: 'sawtooth', dur: 0.2, vol: 0.06 }); },
   held: (a) => { a.tone(190, { to: 150, type: 'square', dur: 0.09, vol: 0.09 }); a.tone(1250, { dur: 0.12, vol: 0.06, at: 0.03 }); },
-  tape: (a) => a.hiss(2100, { to: 3600, dur: 0.34, vol: 0.2, q: 3 }), cut: (a) => { a.hiss(6200, { dur: 0.045, vol: 0.26, type: 'highpass' }); a.tone(1500, { to: 500, type: 'square', dur: 0.04, vol: 0.05 }); },
-  ribbon: (a) => a.hiss(1200, { to: 5000, dur: 0.25, vol: 0.1, q: 2 }), bow: (a) => { a.tone(420, { to: 980, dur: 0.13, vol: 0.2 }); a.tone(1320, { dur: 0.3, vol: 0.08, at: 0.09 }); },
+  // peeling off the roll: a fast ratchet of sticky little snaps, rising as it comes
+  tape: (a) => { const f = 1500 + Math.random() * 500; for (let i = 0; i < 9; i++) a.hiss(f + i * 190, { dur: 0.018, vol: 0.5, at: i * 0.013, q: 2.2, attack: 0.001 }); a.hiss(f * 1.3, { to: f * 2.2, dur: 0.13, vol: 0.22, q: 1.4 }); },
+  stick: (a) => { a.tone(320, { to: 150, dur: 0.07, vol: 0.24 }); a.hiss(2600, { to: 1200, dur: 0.05, vol: 0.16, attack: 0.002 }); a.tone(1175, { dur: 0.16, vol: 0.05, at: 0.02 }); },
+  cut: (a) => { a.hiss(5200, { dur: 0.03, vol: 0.3, type: 'highpass', attack: 0.001 }); a.hiss(3000, { to: 7000, dur: 0.06, vol: 0.14, at: 0.02 }); a.tone(260, { to: 120, dur: 0.08, vol: 0.2, at: 0.05 }); [1047, 1568].forEach((f, i) => a.tone(f, { dur: 0.3, vol: 0.05, at: 0.07 + i * 0.05 })); },
+  // satin drawn over paper, then the knot pulled tight
+  ribbon: (a) => { a.hiss(900, { to: 4200, dur: 0.32, vol: 0.3, q: 1.1, attack: 0.08 }); a.hiss(5200, { to: 2600, dur: 0.2, vol: 0.2, q: 3, at: 0.2, attack: 0.05 }); },
+  bow: (a) => { a.hiss(1400, { to: 3800, dur: 0.1, vol: 0.14, q: 1.4 }); a.tone(300, { to: 620, dur: 0.1, vol: 0.18, at: 0.06 }); a.tone(180, { to: 90, dur: 0.1, vol: 0.2, at: 0.13 }); [1047, 1319, 1568, 2093].forEach((f, i) => { a.tone(f, { dur: 0.55, vol: 0.06, at: 0.15 + i * 0.055, attack: 0.002 }); a.tone(f * 2.76, { dur: 0.14, vol: 0.014, at: 0.15 + i * 0.055, attack: 0.002 }); }); },
   swoosh: (a) => a.hiss(500, { to: 2200, dur: 0.32, vol: 0.18, q: 0.8 }), coin: (a, i) => { a.tone(988 + i * 45, { type: 'square', dur: 0.06, vol: 0.05 }); a.tone(1319 + i * 60, { type: 'square', dur: 0.24, vol: 0.05, at: 0.055 }); },
   perfect: (a) => [0, 4, 7, 12].forEach((n, i) => a.tone(784 * 2 ** (n / 12), { dur: 0.35, vol: 0.08, at: i * 0.055 })), combo: (a, i) => [0, 5, 9].forEach((n, k) => a.tone(523 * 2 ** ((n + i * 2) / 12), { type: 'triangle', dur: 0.2, vol: 0.13, at: k * 0.06 })),
   comboLost: (a) => { a.tone(392, { to: 196, type: 'triangle', dur: 0.35, vol: 0.13 }); a.tone(311, { to: 150, type: 'triangle', dur: 0.4, vol: 0.1, at: 0.12 }); },

@@ -6,7 +6,7 @@ import { S } from './sim/gift.js';
 const TOTAL = 4;
 const WRAP = {
   lid: { cat: 'Quick, <b>pull the four box flaps shut</b> while it chews.' },
-  gather: { _: '<b>Drag each sheet up to the top.</b> Round things get gathered paper.' },
+  gather: { _: '<b>Grab a sheet and pull it over the ball.</b> One straight pull each.' },
   sides: { teddy: 'It will hold still. <b>Pull the paper up</b> round each side.', cat: 'Boxed. Now <b>pull the paper up</b> round each side.', cactus: '<b>Pull the paper up</b> round each side.', _: '<b>Drag each side</b> over the top.' },
   ends: { _: 'Now <b>fold the ends in</b>.' }, neck: { teddy: '<b>Pinch the top</b> together over its ears.', _: '<b>Pinch the top</b> together.' },
   tape: { _: 'Grab the <b>tape</b> and drag it <b>all along the seam</b>. Let go to cut.' }, bow: { teddy: 'Drag a <b>bow</b> onto it.', _: 'Set a <b>bow</b> on top.' }, ship: { teddy: 'Done. Pick it up and <b>throw it down the chute</b>.', _: 'Pick it up and <b>throw it down the chute</b>.' },

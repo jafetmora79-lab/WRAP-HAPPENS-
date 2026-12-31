@@ -5,10 +5,10 @@ import { geo, put, group, bake, halo, softDot, paperMat, ribbonMat } from './kit
 import { loadDecor } from './assets.js';
 import { clamp, damp, smooth } from '../core/util.js';
 
-export const DECK = -1.15, FLOOR = -2.3, BACK = -6.4;
-export const LINE = { x0: -3.55, x1: 3.0, y: -0.5, z: -4.72, press: 1.2, speed: 0.42 };
-export const SACK = { x: 4.72, z: -2.3, mouth: 1.12 }, DOOR = { x: 4.8, w: 1.3, h: 3.25 }, TREE = { x: 5.9, z: -4.85, y: -0.98, r: 1.12 };
-export const COUNTER = { x: -0.75, z: -3.02, top: DECK + 0.78 };
+export const DECK = -1.15, FLOOR = -2.3, BACK = -8.8;
+export const LINE = { x0: -3.9, x1: 3.7, y: -0.5, z: -6.7, press: 1.0, speed: 0.42 };
+export const SACK = { x: 6.15, z: -1.7, r: 0.8, top: -0.12 }, DOOR = { x: 5.0, w: 1.5, h: 3.4 }, TREE = { x: 7.75, z: -5.5, y: -0.98, r: 1.12 }, STAIRS = { x: 4.95, z0: -6.75, w: 1.35 };
+export const COUNTER = { x: -0.75, z: -5.0, top: DECK + 0.78 };
 
 /** Wrapped boxes share one unit geometry per paper; only their scale differs. */
 const units = [];
@@ -29,31 +29,31 @@ export function toyMesh(i) {
 export class Scenery {
   constructor(root) {
     this.root = root; this.t = 0; this.items = []; this.pause = 0; this.made = 0; this.pile = []; this.piled = 0; this.rock = 0; this.sackHit = 0; this.doorOpen = 0; this.doorWant = 0; this.night = 0; this.queue = 0;
-    this.deck(); this.line(); this.stand(); this.door(); this.lights(); this.tracks();
+    this.deck(); this.bag(); this.line(); this.stand(); this.door(); this.lights(); this.tracks();
   }
   deck() {
     const d = group(this.root), plank = (x0, x1, z0, z1, y = DECK) => { const n = Math.max(1, Math.round((z1 - z0) / 0.4)), w = (z1 - z0) / n; for (let i = 0; i < n; i++) put(d, geo.box(x1 - x0, 0.1, w - 0.025, 0.015), i % 3 === 1 ? 'woodMid' : 'wood', [(x0 + x1) / 2, y - 0.05, z0 + (i + 0.5) * w]); };
-    plank(-6.75, 3.4, -4.2, -1.8); plank(-6.2, -4.15, -5.3, -4.2); plank(3.4, 5.35, -4.1, -1.8); plank(4.12, 4.82, -1.8, -0.72);
+    plank(-8.0, 4.1, -6.15, -1.8); plank(-8.0, -5.0, -7.75, -6.15); plank(4.1, 5.7, -5.55, -2.55); plank(4.1, 5.25, -2.55, -1.8); plank(4.08, 4.86, -1.8, -0.72);
     // skirting and legs
-    put(d, geo.box(10.1, 0.22, 0.08, 0.02), 'woodDark', [-1.7, DECK - 0.2, -1.84]); put(d, geo.box(1.95, 0.22, 0.08, 0.02), 'woodDark', [4.37, DECK - 0.2, -1.84]);
-    for (const x of [-6.5, -4, -1.5, 1, 3.3, 5.2]) for (const z of [-1.95, -4.0]) put(d, geo.box(0.18, 1.1, 0.18, 0.02), 'woodDark', [x, DECK - 0.62, z]);
+    put(d, geo.box(12.1, 0.22, 0.08, 0.02), 'woodDark', [-1.95, DECK - 0.2, -1.84]); put(d, geo.box(0.08, 0.22, 3.0, 0.02), 'woodDark', [5.66, DECK - 0.2, -4.05]);
+    for (const x of [-7.7, -5, -2.5, 0, 2.5, 3.95]) for (const z of [-1.95, -4.0, -5.95]) put(d, geo.box(0.18, 1.1, 0.18, 0.02), 'woodDark', [x, DECK - 0.62, z]);
     // steps from the door
-    for (let i = 0; i < 5; i++) put(d, geo.box(1.0, 0.12, 0.3, 0.02), i % 2 ? 'wood' : 'woodMid', [3.95, FLOOR + 0.17 + i * 0.225, -5.2 + i * 0.235]);
-    for (const s of [-1, 1]) put(d, geo.box(0.08, 0.2, 1.65, 0.01), 'woodDark', [3.95 + s * 0.52, (FLOOR + DECK) / 2 - 0.02, -4.7], [-0.77, 0, 0]);
+    for (let i = 0; i < 5; i++) { put(d, geo.box(STAIRS.w, 0.09, 0.3, 0.025), i % 2 ? 'wood' : 'woodMid', [STAIRS.x, FLOOR + 0.19 + i * 0.225, STAIRS.z0 + 0.1 + i * 0.235]); put(d, geo.box(STAIRS.w - 0.1, 0.17, 0.05, 0.01), 'woodDark', [STAIRS.x, FLOOR + 0.08 + i * 0.225, STAIRS.z0 + 0.0 + i * 0.235]); }
+    for (const s of [-1, 1]) { const x = STAIRS.x + s * (STAIRS.w / 2 + 0.03); put(d, geo.box(0.09, 0.24, 1.75, 0.02), 'woodDark', [x, (FLOOR + DECK) / 2 - 0.02, STAIRS.z0 + 0.6], [-0.77, 0, 0]); for (const [z, y] of [[STAIRS.z0 + 0.02, FLOOR], [STAIRS.z0 + 1.28, DECK]]) { put(d, geo.lathe([[0, 0], [0.075, 0], [0.075, 0.1], [0.045, 0.16], [0.06, 0.42], [0.04, 0.68], [0.07, 0.74], [0.07, 0.82], [0, 0.86]], 9), 'red', [x, y, z]); put(d, geo.ball(0.075, 2), 'gold', [x, y + 0.9, z]); } put(d, geo.cyl(0.032, 0.032, 1.72, 8), 'woodLight', [x, (FLOOR + DECK) / 2 + 0.78, STAIRS.z0 + 0.65], [Math.PI / 2 - 0.74, 0, 0]); }
     // the supervisor's corner: a standing desk with paperwork, a stamp and a bell
-    const k = group(d, -4.55, DECK, -2.42); put(k, geo.box(0.86, 0.07, 0.5, 0.02), 'wood', [0, 0.86, 0], [0.16, 0, 0]); for (const x of [-0.34, 0.34]) for (const z of [-0.16, 0.16]) put(k, geo.box(0.07, 0.84, 0.07, 0.01), 'woodDark', [x, 0.42, z]); put(k, geo.box(0.8, 0.05, 0.4, 0.01), 'woodMid', [0, 0.3, 0]);
+    const k = group(d, -5.35, DECK, -3.75); put(k, geo.box(0.94, 0.07, 0.56, 0.03), 'wood', [0, 0.86, 0], [0.16, 0, 0]); put(k, geo.box(0.8, 0.16, 0.42, 0.03), 'woodDark', [0, 0.75, 0]); put(k, geo.lathe([[0, 0], [0.026, 0], [0.034, 0.03], [0, 0.05]], 10), 'brass', [0, 0.75, 0.21], [Math.PI / 2, 0, 0]); for (const x of [-0.34, 0.34]) for (const z of [-0.16, 0.16]) put(k, geo.lathe([[0, 0], [0.045, 0], [0.05, 0.06], [0.026, 0.12], [0.044, 0.4], [0.028, 0.6], [0.045, 0.68], [0, 0.7]], 9), 'woodDark', [x, 0, z]); put(k, geo.box(0.8, 0.05, 0.4, 0.01), 'woodMid', [0, 0.3, 0]);
     for (const [x, r] of [[-0.18, 0.2], [0.02, -0.1]]) put(k, geo.box(0.26, 0.012, 0.32, 0), 'cream', [x, 0.905, 0.02], [0.16, r, 0]); put(k, geo.box(0.12, 0.1, 0.12, 0.02), 'red', [0.3, 0.95, 0.02]); put(k, geo.ball(0.05, 1), 'brass', [0.3, 1.03, 0.02]); for (let i = 0; i < 4; i++) put(k, geo.box(0.34, 0.06, 0.26, 0), ['red', 'green', 'gold', 'cream'][i], [-0.15, 0.36 + i * 0.062, 0], [0, i * 0.12, 0]);
     this.root.add(bake(d, { cast: false }));
   }
   line() {
     const c = group(this.root), { x0, x1, y, z } = LINE, len = x1 - x0, cx = (x0 + x1) / 2;
     put(c, geo.box(len, 0.08, 0.72, 0), '#4a433f', [cx, y - 0.04, z]); for (const s of [-1, 1]) { put(c, geo.box(len, 0.18, 0.08, 0.01), 'wood', [cx, y - 0.02, z + s * 0.4]); put(c, geo.box(len, 0.03, 0.1, 0), 'brass', [cx, y + 0.075, z + s * 0.4]); }
-    for (let x = x0 + 0.5; x < x1; x += 1.4) put(c, geo.box(0.14, y - FLOOR, 0.62, 0), 'woodDark', [x, (y + FLOOR) / 2 - 0.05, z]);
+    for (let x = x0 + 0.5; x < x1; x += 1.4) { for (const s of [-1, 1]) put(c, geo.lathe([[0, 0], [0.1, 0], [0.11, 0.12], [0.06, 0.22], [0.09, 0.9], [0.06, 1.4], [0.1, 1.52], [0.1, y - FLOOR - 0.06], [0, y - FLOOR - 0.06]], 9), 'woodDark', [x, FLOOR, z + s * 0.32]); put(c, geo.box(0.1, 0.1, 0.6, 0.02), 'woodDark', [x, FLOOR + 0.5, z]); put(c, geo.ball(0.035, 1), 'gold', [x, y - 0.02, z + 0.45]); }
     // hopper: toys go in on the left, wrapped presents come out; the tunnel on the right takes them to the loading bay
-    const hop = group(c, x0 - 0.32, y, z); put(hop, geo.box(0.95, 0.9, 1.0, 0.05), 'red', [0, 0.05, 0]); put(hop, geo.box(1.02, 0.07, 1.06, 0.01), 'brass', [0, 0.5, 0]); put(hop, geo.box(0.7, 0.03, 0.7, 0), 'black', [0, 0.53, 0]); for (const [px, pz, w, d2] of [[0, 0.45, 1, 0.1], [0, -0.45, 1, 0.1], [-0.45, 0, 0.1, 1], [0.45, 0, 0.1, 1]]) put(hop, geo.box(w, 0.22, d2, 0.02), 'redDeep', [px, 0.6, pz]); put(hop, geo.cyl(0.16, 0.16, 0.06, 12), 'brass', [0, 0.1, 0.52], [Math.PI / 2, 0, 0]); put(hop, geo.box(0.9, 1.4, 0.9, 0), 'woodDark', [0, -1.1, 0]);
+    const hop = group(c, x0 - 0.32, y, z); put(hop, geo.slab([[-0.42, -0.42], [0.42, -0.42], [0.5, 0.5], [-0.5, 0.5]], 0.86, 0.06), 'red', [0, 0, 0]); for (const s of [-1, 1]) put(hop, geo.slab([[-0.28, -0.26], [0.28, -0.26], [0.34, 0.36], [-0.34, 0.36]], 0.02, 0.016), 'redDeep', [0, 0, s * 0.5]); put(hop, geo.box(1.02, 0.07, 1.06, 0.01), 'brass', [0, 0.5, 0]); put(hop, geo.box(0.7, 0.03, 0.7, 0), 'black', [0, 0.53, 0]); for (const [px, pz, w, d2] of [[0, 0.45, 1, 0.1], [0, -0.45, 1, 0.1], [-0.45, 0, 0.1, 1], [0.45, 0, 0.1, 1]]) put(hop, geo.box(w, 0.22, d2, 0.02), 'redDeep', [px, 0.6, pz]); put(hop, geo.lathe([[0, 0], [0.17, 0], [0.18, 0.025], [0.13, 0.05], [0.1, 0.04], [0, 0.07]], 20), 'brass', [0, 0.08, 0.51], [Math.PI / 2, 0, 0]); put(hop, geo.box(0.9, 1.4, 0.9, 0), 'woodDark', [0, -1.1, 0]);
     const tun = group(c, x1 + 0.12, y, z); put(tun, geo.box(0.5, 0.12, 1.0, 0.02), 'red', [0, 0.78, 0]); for (const s of [-1, 1]) put(tun, geo.box(0.5, 0.86, 0.12, 0.02), 'red', [0, 0.33, s * 0.45]); put(tun, geo.box(0.42, 0.7, 0.8, 0), 'black', [0.06, 0.36, 0]); put(tun, geo.box(0.54, 0.05, 1.04, 0.01), 'brass', [0, 0.86, 0]); put(tun, geo.box(0.4, 1.7, 0.8, 0), 'woodDark', [0.05, -0.95, 0]);
     // the press: bows go on here
-    const px = LINE.press; for (const s of [-1, 1]) put(c, geo.box(0.12, 1.35, 0.14, 0.01), 'iron', [px + s * 0.46, y + 0.6, z - 0.3]); put(c, geo.box(1.1, 0.2, 0.42, 0.04), 'red', [px, y + 1.3, z - 0.2]); put(c, geo.box(1.14, 0.04, 0.46, 0), 'brass', [px, y + 1.42, z - 0.2]);
+    const px = LINE.press; for (const s of [-1, 1]) { put(c, geo.lathe([[0, 0], [0.12, 0], [0.12, 0.08], [0.065, 0.16], [0.08, 0.6], [0.06, 1.1], [0.1, 1.2], [0.1, 1.28], [0, 1.28]], 12), 'iron', [px + s * 0.46, y - 0.06, z - 0.42]); put(c, geo.ball(0.08, 2), 'gold', [px + s * 0.5, y + 1.5, z - 0.2]); } put(c, geo.slab([[-0.58, 0], [0.58, 0], [0.58, 0.18], [0.3, 0.22], [0, 0.36], [-0.3, 0.22], [-0.58, 0.18]], 0.4, 0.025), 'red', [px, y + 1.2, z - 0.2]); put(c, geo.box(1.24, 0.05, 0.5, 0.015), 'brass', [px, y + 1.2, z - 0.2]); put(c, geo.lathe([[0, 0], [0.1, 0], [0.11, 0.02], [0.06, 0.045], [0, 0.05]], 16), 'gold', [px, y + 1.38, z + 0.02], [Math.PI / 2, 0, 0]);
     put(c, geo.box(0.16, 0.5, 0.12, 0.02), 'iron', [px + 0.62, y + 0.05, z + 0.46]);
     this.root.add(bake(c, { cast: false }));
     this.stamp = group(this.root, px, y + 1, z); put(this.stamp, geo.cyl(0.05, 0.05, 0.5, 7), 'steel', [0, 0.18, 0]); put(this.stamp, geo.box(0.44, 0.1, 0.44, 0.02), 'brass'); this.stampT = 9;
@@ -101,22 +101,37 @@ export class Scenery {
   }
   async load() {
     const P = async (name, x, y, z, yaw = 0) => { const d = await loadDecor(name); if (!d) return null; const g = group(this.root, x, y, z); g.rotation.y = yaw; g.add(d.root); g.userData.size = d.size; return g; }, soft = (o, cast = false) => { o?.traverse((m) => { if (m.isMesh) m.castShadow = cast; }); return o; };
-    const [tree, sack, horse, nut, wreath, train] = await Promise.all([P('christmas_tree', TREE.x, TREE.y, TREE.z, -0.35), P('gift_sack', SACK.x, DECK, SACK.z, -0.3), P('rocking_horse', -5.85, DECK, -2.85, 1.05), P('nutcracker', -3.2, DECK, -3.2, 0.12), P('wreath', 0, 0, 0), P('toy_train', 0, 0, 0)]);
+    const [tree, sack, horse, nut, wreath, train] = await Promise.all([P('christmas_tree', TREE.x, TREE.y, TREE.z, -0.35), P('gift_sack', 7.75, FLOOR, -2.9, -0.3), P('rocking_horse', -6.9, DECK, -3.1, 1.05), P('nutcracker', -3.05, DECK, -4.95, 0.12), P('wreath', 0, 0, 0), P('toy_train', 0, 0, 0)]);
     if (tree) { soft(tree); this.lights(tree); this.star = halo(this.root, '#ffd76a', 1.1, [TREE.x, TREE.y + 2.78, TREE.z + 0.2], 0.5); }
     this.sack = soft(sack); if (horse) { soft(horse); const s = horse.userData.size, piv = group(horse); piv.add(horse.children[0]); this.horse = { g: horse, piv, R: s.y * 1.35, x: horse.position.x, z: horse.position.z }; }
-    if (nut) { soft(nut); this.minor = [[-2.92, 0.02], [3.28, 0.02]].map(([x, y]) => { const m = nut.clone(true); m.scale.setScalar(0.3); m.position.set(x, y - 0.06, BACK + 0.28); this.root.add(m); return m; }); nut.scale.setScalar(0.74); }
+    if (nut) { soft(nut); this.minor = [[-3.42, 0.02], [2.92, 0.02]].map(([x, y]) => { const m = nut.clone(true); m.scale.setScalar(0.3); m.position.set(x, y - 0.06, BACK + 0.28); this.root.add(m); return m; }); nut.scale.setScalar(0.74); }
     if (wreath) { soft(wreath); wreath.scale.setScalar(1); wreath.position.set(DOOR.w / 2, 1.95, 0.075); this.leaf.add(wreath); }
     if (train) { soft(train); train.position.set(0, 0, 0); const e = group(this.root); train.rotation.y = Math.PI; train.position.y = 0.044; e.add(train); this.lamp = halo(e, '#ffe2a0', 0.5, [0.4, 0.26, 0], 0.8); this.train.cars.unshift({ o: e, back: 0, wheels: [] }); this.train.engine = e; }
     this.dress(this.night || 1);
   }
-  /** A player's delivery joins the heap round the sack. */
-  addPile(pattern) {
-    if (this.piled++ % 2 || this.pile.length >= 8) return; const [x, z, s, up = 0] = [[-0.62, 0.32, 0.36], [0.5, 0.36, 0.34], [-0.7, -0.24, 0.32], [0.02, 0.5, 0.24], [-0.6, 0.28, 0.26, 0.3], [0.52, 0.32, 0.24, 0.28], [-0.95, 0.12, 0.28], [-0.68, -0.2, 0.24, 0.27]][this.pile.length];
-    const m = parcelMesh(pattern, s, s * 0.82, s); m.position.set(SACK.x + x, DECK + up, SACK.z + z); m.rotation.y = this.pile.length * 1.1; m.userData.pop = 1; this.root.add(m); this.pile.push(m);
+  /** Santa's own sack: it stands on the floor between the deck and the slide, mouth wide open. The slide ends over it and the
+   *  loader reaches into it from the deck, so every wrapped present in the room goes in here. */
+  bag() {
+    const g = (this.sackG = group(this.root, SACK.x, FLOOR, SACK.z)), N = 44, H = SACK.top - FLOOR, prof = [[0.55, 0], [0.88, 0.05], [1.12, 0.3], [1.2, 0.62], [1.14, 0.98], [0.98, 1.36], [0.84, 1.68], [0.8, 1.88], [0.88, H]], velvet = new THREE.MeshStandardMaterial({ color: '#a81f22', roughness: 0.9, side: THREE.DoubleSide, flatShading: true });
+    // soft cloth: gathers that deepen toward the mouth, a sag to one side
+    const sheet = (pts, k = 1) => { const pos = [], uv = [], idx = []; pts.forEach(([r, y], q) => { for (let a = 0; a <= N; a++) { const t = (a / N) * Math.PI * 2, h = y / H, f = 1 + (Math.sin(t * 11 + h * 2) * 0.03 + Math.sin(t * 5 + 1 + h * 3) * 0.035) * (0.4 + h) + Math.sin(t * 2 + 0.6) * 0.03 * (1 - h); pos.push(Math.cos(t) * r * f * k, y + Math.sin(t * 3 + 1) * 0.035 * h, Math.sin(t) * r * f * k); uv.push(a / N, h); if (q && a < N) { const i0 = (q - 1) * (N + 1) + a, i1 = q * (N + 1) + a; idx.push(i0, i1, i1 + 1, i0, i1 + 1, i0 + 1); } } }); const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); o.setIndex(idx); o.computeVertexNormals(); return o; };
+    const body = put(g, sheet(prof), velvet); body.castShadow = body.receiveShadow = true;
+    put(g, sheet([[0.88, H], [0.8, H - 0.12], [0.84, H - 0.5], [0.98, H - 0.95], [0, H - 0.97]], 0.97), new THREE.MeshStandardMaterial({ color: '#5e1114', roughness: 1, side: THREE.DoubleSide }));
+    const trim = group(null); for (let i = 0; i < 26; i++) { const t = (i / 26) * Math.PI * 2; put(trim, geo.ball(0.13, 1), 'snow', [Math.cos(t) * 0.9, H + Math.sin(t * 3 + 1) * 0.035 + (i % 2) * 0.018, Math.sin(t) * 0.9], [i, i * 2, 0], [1.05, 0.9, 1.05]); }
+    // a loose gold cord with tassels, a patch and a star
+    put(trim, geo.torus(0.86, 0.032, 6, 40), 'gold', [0, H - 0.3, 0], [Math.PI / 2, 0.05, 0]); for (const [t, l] of [[1.95, 0.42], [2.12, 0.56]]) { const x = Math.cos(t) * 0.98, z = Math.sin(t) * 0.98; put(trim, geo.cyl(0.018, 0.018, l, 6), 'gold', [x, H - 0.3 - l / 2, z]); put(trim, geo.lathe([[0, 0], [0.07, 0], [0.05, 0.09], [0.028, 0.13], [0.045, 0.17], [0, 0.2]], 9), 'gold', [x, H - 0.45 - l, z]); }
+    const star = Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2 + Math.PI / 2, r = i % 2 ? 0.13 : 0.3; return [+(Math.cos(a) * r).toFixed(3), +(Math.sin(a) * r).toFixed(3)]; }); put(trim, geo.slab(star, 0.03, 0.015), 'gold', [Math.cos(2.35) * 1.13, H * 0.52, Math.sin(2.35) * 1.13], [-0.12, Math.PI / 2 - 2.35, 0.1]);
+    g.add(bake(trim)); this.inside = group(g, 0, H, 0); this.inBag = 0;
   }
-  clearPile() { this.pile.forEach((m) => m.removeFromParent()); this.pile = []; this.piled = 0; }
-  /** A parcel goes down into the sack, which settles round it. */
-  swallow(m) { this.down ??= []; this.down.push({ m, t: 0, y: m.position.y }); this.sackHit = 1; }
+  /** One more present on the heap in the sack: it rises as it fills, and once it is brimful the newest one goes on top. */
+  stuff(pattern) {
+    const n = this.inBag++, layer = Math.floor(n / 5), k = n % 5, a = k * 1.2566 + layer * 0.7, r = k === 4 && layer % 2 ? 0.05 : 0.42, s = 0.36 + ((n * 7) % 4) * 0.035; if (this.inside.children.length > 24) this.inside.children[0].removeFromParent();
+    const m = parcelMesh(pattern ?? n, s, s * 0.85, s * 0.94), y = Math.min(-0.72 + layer * 0.26, 0.02 + (n % 3) * 0.05); m.position.set(Math.cos(a) * r, y, Math.sin(a) * r); m.rotation.set(Math.sin(n * 2.3) * 0.3, n * 1.1, Math.cos(n * 1.7) * 0.3); m.userData.pop = 1; this.inside.add(m); this.sackHit = 1;
+  }
+  addPile() {}
+  clearPile() { this.inside.clear(); this.inBag = 0; }
+  /** A parcel is let go over something it falls into: the hopper, or the sack, where it stays in sight. */
+  swallow(m, bag = false) { this.down ??= []; this.down.push({ m, t: 0, y: m.position.y, bag }); if (bag) this.sackHit = 1; }
   update(dt, power = 1) {
     this.t += dt; const t = this.t;
     // second line: stops while somebody has a hand on it
@@ -125,9 +140,9 @@ export class Scenery {
     if (!this.stamped && this.stampT > 1 && this.items.some((m) => Math.abs(m.position.x - LINE.press) < 0.03)) this.stampT = 0; this.stampT += dt; const k = this.stampT < 0.5 ? Math.sin((this.stampT / 0.5) * Math.PI) : 0; this.stamp.position.y = LINE.y + 1 - k * 0.52; this.crank.rotation.x = 0.35 + clamp(this.pull || 0, 0, 1) * 0.9;
     // rocking on the runners: it rolls, so the ground contact travels with the angle
     if (this.horse) { this.rock = Math.max(0, this.rock - dt * 0.05); const h = this.horse, a = Math.sin(t * 2.1) * (0.025 + this.rock * 0.15), yaw = h.g.rotation.y, s = h.R * a; h.piv.rotation.x = a; h.piv.position.set(0, h.R - h.R * Math.cos(a), -h.R * Math.sin(a)); h.g.position.set(h.x + Math.sin(yaw) * s, DECK, h.z + Math.cos(yaw) * s); }
-    if (this.sack) { this.sackHit = Math.max(0, this.sackHit - dt * 1.6); const q = Math.sin(this.sackHit * 16) * 0.035 * this.sackHit; this.sack.scale.set(1 + q, 1 - q * 1.2, 1 + q); }
-    for (const p of this.pile) if (p.userData.pop > 0) { p.userData.pop = Math.max(0, p.userData.pop - dt * 3); const s = p.userData.size, z = 1 - p.userData.pop ** 2; p.scale.set(s.x * z, s.y * z, s.z * z); }
-    if (this.down) this.down = this.down.filter((q) => { q.t += dt; q.m.position.y = q.y - smooth(q.t / 0.45) * 0.5; if (q.t < 0.45) return true; q.m.removeFromParent(); return false; });
+    this.sackHit = Math.max(0, this.sackHit - dt * 1.6); { const q = Math.sin(this.sackHit * 16) * 0.035 * this.sackHit; this.sackG.scale.set(1 + q, 1 - q * 0.8, 1 + q); }
+    for (const p of this.inside.children) if (p.userData.pop > 0) { p.userData.pop = Math.max(0, p.userData.pop - dt * 3); const s = p.userData.size, z = 1 - p.userData.pop ** 2; p.scale.set(s.x * z, s.y * z, s.z * z); }
+    if (this.down) this.down = this.down.filter((q) => { q.t += dt; q.m.position.y = q.y - smooth(q.t / 0.45) * 0.5; if (q.t < 0.45) return true; q.m.removeFromParent(); if (q.bag) this.stuff(); return false; });
     // the train slows into its stop at the front of the tree, waits, and goes round again
     const T = this.train; T.wait -= dt; const stop = this.pathLen * 0.22, left = (stop - (T.s % this.pathLen) + this.pathLen) % this.pathLen, near = T.laps >= T.next && left < 0.55; T.v = damp(T.v, T.wait > 0 ? 0 : near ? 0.05 + left * 0.55 : 0.42, 3, dt);
     if (near && left < 0.02 && T.wait <= 0) { T.wait = 4; T.next = T.laps + 2; } const s0 = T.s; T.s += T.v * dt; T.laps = Math.floor((T.s - stop) / this.pathLen) + 1; if (T.wait > 0) T.s = s0;
