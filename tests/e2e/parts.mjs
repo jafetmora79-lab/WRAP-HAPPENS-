@@ -147,6 +147,30 @@ export const parts = {
     const t = await open({ save: veteran(), block: /\.(glb)$/ }); await t.run(1); ok('no GLB available: game still starts', await t.ev(() => __WH.models().length === 0)); await t.ev(() => { __WH.night(5); __WH.clearBelt(); ['cat', 'goose', 'crab'].forEach((g) => __WH.spawn(g)); });
     ok('stand-ins can be wrapped', await until(t, () => __WH.shift.stats.delivered >= 3, 150)); await t.ev(() => { __WH.clearBelt(); ['frog', 'raccoon', 'hedgehog'].forEach((g) => __WH.spawn(g)); }); await t.run(5); await t.shot('12-fallback-models'); return t;
   },
+  /** The belt meets the bench without two surfaces fighting for the same pixels, still and moving, at three window sizes. */
+  async conveyor(ok) {
+    const t = await open(); for (const [width, height] of [[1024, 768], [1280, 720], [1920, 1080]]) {
+      await t.page.setViewportSize({ width, height }); await t.page.waitForFunction((w) => { const c = document.querySelector('canvas'), a = __WH.game.stage.camera.aspect; return innerWidth === w && c.width >= w && Math.abs(a - innerWidth / innerHeight) < 0.01 && Math.abs(c.width / c.height - a) < 0.01; }, width); await t.ev(() => { __WH.night(3); __WH.clearBelt(); __WH.game.floor.quiet = true; }); await t.run(2.6);
+      for (const moving of [true, false]) {
+        if (!moving) await t.ev(() => Object.defineProperty(__WH.shift, 'beltV', { get: () => 0, set() {}, configurable: true }));
+        const a = await t.at({ x: -4.4, y: 0, z: -1 }), n = await t.ev(async ([x, y, w, h]) => {
+          const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }), src = document.querySelector('canvas'), k = src.width / innerWidth, f = []; c.width = w; c.height = h;
+          for (let i = 0; i < 10; i++) { __WH.run(1 / 60); __WH.draw(); g.drawImage(src, x * k, y * k, w * k, h * k, 0, 0, w, h); f.push(g.getImageData(0, 0, w, h).data); }
+          let bad = 0, box = [w, h, 0, 0]; for (let p = 1; p < f[0].length; p += 4) { let flips = 0, last = 0; for (let i = 1; i < f.length; i++) { const d = f[i][p] - f[i - 1][p]; if (Math.abs(d) > 14) { const s = Math.sign(d); if (last && s !== last) flips++; last = s; } } if (flips >= 3) { bad++; const X = (p >> 2) % w, Y = Math.floor((p >> 2) / w); box = [Math.min(box[0], X), Math.min(box[1], Y), Math.max(box[2], X), Math.max(box[3], Y)]; } }
+          return { share: bad / (w * h), box, w, h, seen: __WH.shift.gifts.map((g) => g.id), canvas: [src.width, src.height, innerWidth, innerHeight], cam: __WH.game.stage.camera.position.toArray() };
+        }, [Math.max(0, Math.round(a.x)), Math.round(a.y) - 20, Math.round(width * 0.156), Math.round(height * 0.3)]);
+        ok(`${width}x${height}: joint steady, belt ${moving ? 'moving' : 'stopped'}`, n.share < 0.001, `${(n.share * 100).toFixed(3)}% of pixels flicker${n.share < 0.001 ? '' : ' ' + JSON.stringify(n)}`);
+      }
+    } return t;
+  },
+  /** A save written by the first release, before wrapping by hand existed. */
+  async oldsave(ok) {
+    const up = { nimble: 3, bonus: 2, tape: 2, snacks: 1, station: 1, taper: 1, bow: 1 }, old = veteran({ night: 4, completed: false, rank: null, coins: 321, up, bankedShift: 3, endlessBest: 0 });
+    const t = await open({ save: old }); await t.run(1); await ui(t, 'cont'); await t.page.waitForSelector('.catalogue'); await t.shot('13-old-save');
+    let s = await save(t); ok('old save opens on its own night with its coins', s.night === 4 && s.coins === 321); ok('old upgrades kept', JSON.stringify(s.up) === JSON.stringify(up));
+    await ui(t, 'go'); await t.page.waitForSelector('.intro'); await ui(t, 'go'); await t.run(2); ok('old upgrades work on the new bench', await t.ev(() => __WH.shift.stations.length === 2 && __WH.shift.level('taper') === 1 && !__WH.shift.tutorial));
+    ok('presents still ship', await until(t, () => __WH.shift.stats.delivered >= 2, 60)); return t;
+  },
 };
 function clipped() {
   const out = []; for (const e of document.querySelectorAll('#ui *')) {

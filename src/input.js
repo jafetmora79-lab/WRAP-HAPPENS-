@@ -38,7 +38,7 @@ export class Input {
       if (!st.gift || st.gift.tween) continue; const sv = f.stations[st.i], stage = sh.stage(st);
       if (stage === 'done') { if (sv.parcel && this.ray.intersectObject(sv.parcel.root, true).length) offer({ k: 'parcel', st }, 0.1); continue; }
       const open = sh.open(st).filter((s) => !st.torn[s]), hit = open.length && st.block <= 0 ? sv.pick(this.ray, open, this.screen, 30) : null;
-      if (hit) { const cam = this.stage.camera.position, own = Math.hypot(cam.x - st.gift.x, cam.y - 0.5, cam.z - st.gift.z); offer({ k: 'flap', st, id: hit.id, hit }, hit.d === undefined ? 0.06 + hit.e * 0.45 : hit.d < own + 0.15 || best?.k !== 'gift' || best.g !== st.gift ? 0.05 : 0.62); }
+      if (hit) { const cam = this.stage.camera.position, own = Math.hypot(cam.x - st.gift.x, cam.y - 0.5, cam.z - st.gift.z); offer({ k: 'flap', st, id: hit.id, hit }, hit.d === undefined ? 0.03 + hit.e * 0.5 : hit.d < own + 0.15 || best?.k !== 'gift' || best.g !== st.gift ? 0.05 : 0.62); }
     }
     for (const [id, t] of Object.entries(f.tools)) if (t.bin.visible) sphere(TOOL_X[id], 0.28, TOOL_Z - 0.1, 0.4, { k: 'tool', id }, 0.1);
     sphere(BOW_HOME.x, 0.28, BOW_HOME.z - 0.1, 0.42, { k: 'bow' }, 0.1); if (!sh.tape.holder) sphere(TAPE_HOME.x, 0.34, TAPE_HOME.z - 0.1, 0.42, { k: 'tape' }, 0.1);

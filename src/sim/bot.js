@@ -20,7 +20,7 @@ export class Bot {
       const stage = s.stage(st), next = s.open(st)[0], torn = Object.keys(st.torn).find((k) => st.torn[k]);
       if (torn) return [k.tape, () => s.patch(st, torn)];
       if (stage === 'bow' && !st.bowing && !auto(st, 'bow')) return [k.bow, () => s.applyBow(st)];
-      if (stage === 'tape' && !st.taping && !auto(st, 'taper')) return s.tape.holder ? [0.7, () => s.tap(s.tape.holder)] : [k.tape, () => s.applyTape(st)];
+      if (stage === 'tape' && !st.taping && !auto(st, 'taper')) return s.tape.holder ? [0.7, () => { if (s.tape.holder) s.tap(s.tape.holder); }] : [k.tape, () => s.applyTape(st)];
       if (next && !(s.level('wrapper') && st.i === 0)) return [k.fold, () => s.fold(st, next)];
     }
     const free = s.freeStation();

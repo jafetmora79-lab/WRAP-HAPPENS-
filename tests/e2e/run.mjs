@@ -10,7 +10,7 @@ if (process.argv[2] === '--part') {
   try { const t = await all[name](ok); ok('no page errors', t.errors.length === 0, t.errors.join(' | ').slice(0, 500)); await t.close(); } catch (e) { ok('finished', false, e.stack.slice(0, 900)); }
   console.log(`     ${name} took ${((Date.now() - t0) / 1000).toFixed(0)}s`); process.exit(fails ? 1 : 0);
 }
-const names = process.argv.slice(2).length ? process.argv.slice(2) : ['night5', 'night4', 'night3', 'night2', 'night1', 'gifts1', 'gifts2', 'gifts3', 'hands', 'trouble', 'tutorial', 'layoutSmall', 'wrapping', 'automation', 'failure', 'layoutWide', 'fallback', 'production'];
+const names = process.argv.slice(2).length ? process.argv.slice(2) : ['night5', 'night4', 'night3', 'night2', 'night1', 'gifts1', 'gifts2', 'gifts3', 'hands', 'trouble', 'tutorial', 'layoutSmall', 'wrapping', 'automation', 'failure', 'layoutWide', 'fallback', 'production', 'conveyor', 'oldsave'];
 let server; if (!await up(URL_)) { server = spawn('npx', ['vite', '--port', new URL(URL_).port, '--strictPort'], { stdio: 'ignore', detached: true }); await wait(URL_); }
 let failed = 0; const queue = [...names]; await Promise.all([1, 2, 3, 4].map(async () => { for (let n; (n = queue.shift());) await new Promise((done) => { const p = spawn(process.execPath, [new URL(import.meta.url).pathname, '--part', n], { stdio: 'inherit' }); p.on('exit', (c) => { if (c) failed++; done(); }); }); }));
 if (server) process.kill(-server.pid); console.log(failed ? `${failed} part(s) failed` : 'all parts passed'); process.exit(failed ? 1 : 0);

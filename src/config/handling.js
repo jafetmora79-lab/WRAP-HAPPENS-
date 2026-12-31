@@ -17,10 +17,10 @@ export const PROFILES = {
 export const OPPOSITE = { L: 'R', R: 'L', F: 'B', B: 'F', cL: 'cR', cR: 'cL', cF: 'cB', cB: 'cF', G0: 'G2', G2: 'G0', G1: 'G3', G3: 'G1', TL: 'TR', TR: 'TL', S0: 'S1', S1: 'S0', S2: 'S3', S3: 'S2' };
 const I = Infinity;
 export const HANDLING = {
-  cat: { wrap: 'crate', fit: [0.56, 0.62, 0.46], body: { r: 0.36, m: 1.3 }, struggle: 2.8, rage: 3.6 },
+  cat: { wrap: 'crate', fit: [0.56, 0.62, 0.46], body: { r: 0.44, m: 1.3 }, struggle: 2.8, rage: 3.6 },
   goose: { wrap: 'crate', fit: [0.44, 0.86, 0.46], body: { r: 0.32, m: 1.1 }, struggle: 2.6, rage: 3.4 },
   frog: { wrap: 'crate', fit: [0.44, 0.42, 0.4], vents: true, body: { r: 0.32, m: 0.6 }, struggle: 2.2, rage: 2.2 },
-  raccoon: { wrap: 'crate', fit: [0.6, 0.72, 0.48], reinforced: true, body: { r: 0.36, m: 1.3 }, struggle: 2.8, rage: 4.2 },
+  raccoon: { wrap: 'crate', fit: [0.6, 0.72, 0.48], reinforced: true, body: { r: 0.38, m: 1.3 }, struggle: 2.8, rage: 4.2 },
   hedgehog: { wrap: 'crate', fit: [0.46, 0.54, 0.5], padded: true, body: { r: 0.34, m: 0.8 }, struggle: 3, rage: 5 },
   basketball: { wrap: 'round', fit: [0.43, 0.83, 0.43], body: { r: 0.4, m: 0.5, bounce: 0.62 }, restless: 0.8 },
   pufferfish: { wrap: 'round', fit: [0.45, 0.8, 0.43], body: { r: 0.36, m: 0.5, bounce: 0.45 }, restless: 4 },

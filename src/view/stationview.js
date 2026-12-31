@@ -16,7 +16,7 @@ export class StationView {
     this.i = i; this.root = group(scene, STATIONS[i].x, 0.03, STATIONS[i].z); this.pkg = group(this.root); this.blob = blob(this.root, 0.8, 0.5); this.t = i * 3; this.reset();
     this.dim = { w: 0.9, h: 0.8, d: 0.8 };
   }
-  reset() { this.parcel = null; this.open = 0; this.fresh = {}; this.wrapped = false; this.drag = null; this.hold = { side: null, both: null, t: 0, tape: 0, from: 0 }; this.shake = 0; this.pop = 0; this.shiver = 0; this.tears = {}; this.cover = 0; this.lid = 0; this.hover = null; this.back = null; this.clawT = 0; }
+  reset() { this.parcel = null; this.open = 0; this.fresh = {}; this.wrapped = false; this.drag = null; this.hold = { side: null, both: null, t: 0, tape: 0, from: 0 }; this.shake = 0; this.pop = 0; this.shiver = 0; this.tears = {}; this.cover = 0; this.lid = 0; this.hover = null; this.back = null; this.clawT = 0; this.rise = 0; }
   /** Called when a present lands: the paper takes its shape from the present's own profile. */
   begin(g, st) {
     this.release()?.removeFromParent(); const h = { ...g.h, fur: FUR[g.id] };
@@ -29,7 +29,7 @@ export class StationView {
   fit(size) {
     const p = this.parcel; if (!p) return null; const { w, h, d } = this.dim, crate = p.crate, roll = p.wrap === 'roll', k = roll ? 1 : this.cover, m = crate ? 0.86 : p.wrap === 'tall' ? 0.78 : 0.92, s = [size.x, size.y, size.z];
     if (roll) return { scale: [Math.min(1, (d * 0.9) / s[0]), Math.min(1, (w * 0.97) / s[1]), Math.min(1, (d * 0.9) / s[2])], y: 0.03 + d / 2, lie: true };
-    if (crate) { const q = Math.min(1, (w * m) / s[0], (d * m) / s[2]); return { scale: [q, lerp(q, Math.min(q, (h * 0.92) / s[1]), this.lid), q], y: 0.06, lie: false }; }
+    if (crate) { const q = Math.min(1, (w * m) / s[0], (d * m) / s[2]); return { scale: [q, lerp(q, Math.min(q, (h * 0.92) / s[1]), this.lid), q], y: 0.06 + this.rise, lie: false }; }
     const round = p.wrap === 'round' ? 1.03 : p.wrap === 'wide' ? 0.9 : p.wrap === 'box' ? 0.92 : 1; return { scale: [lerp(1, Math.min(1, (w * m * round) / s[0]), k), lerp(1, Math.min(1, (h * 0.93 * round) / s[1]), k), lerp(1, Math.min(1, (d * m * round) / s[2]), k)], y: 0.03, lie: false, tuck: k };
   }
 
@@ -83,8 +83,9 @@ export class StationView {
     const k = st.taping ? Math.max(st.tapeT, h.tape) : h.tape; p.tapes.forEach((m, i) => (i < st.tapes ? m.grow(1) : i === st.tapes && (stage === 'tape' || st.taping) ? m.grow(Math.min(1, k), 0) : m.grow(0)));
     const b = st.bowed ? 1 : st.bowing ? st.bowT : 0; p.ribbons.forEach((r, i) => r.grow(clamp(b * 2.4 - i * 0.4, 0, 1))); p.bow.visible = b > 0.02; p.bow.scale.setScalar(1.05 * Math.max(0.01, easeOutBack(clamp(b * 1.3, 0, 1), 3)));
     this.pop = Math.max(0, this.pop - dt * 3.2); this.shiver -= dt; if (this.shiver < -2.4 - (g.uid % 5) * 0.4) this.shiver = 0.45; this.shake = Math.max(0, this.shake - dt * 1.7);
-    // the box and its contents disagree
-    if (p.crate) { const mad = !g.secured && !g.contained ? clamp((st.rage - 0.62) / 0.12, 0, 1) : 0, c = p.crate; this.clawT = damp(this.clawT, mad, 14, dt); c.claws.visible = this.clawT > 0.03; if (c.claws.visible) c.paws.forEach((o, i) => { o.scale.setScalar(Math.max(0.01, this.clawT)); const arm = o.children.find((m) => m.userData.arm); arm.position.z = -0.12 + Math.abs(Math.sin(this.t * 11 + i * 1.7)) * 0.16; arm.rotation.z = Math.sin(this.t * 13 + i) * 0.5; }); if (!g.secured && !g.contained) this.shake = Math.max(this.shake, st.rage * 0.5); }
+    // the box and its contents disagree: it climbs up to look over the edge, higher the angrier it gets
+    const climb = p.crate && !g.contained ? (1 - this.lid) * (g.secured ? 0.1 : 0.12 + clamp(st.rage, 0, 1) * 0.26 + Math.max(0, Math.sin(this.t * 7)) * 0.07 * st.rage) * this.dim.h : 0; this.rise = damp(this.rise, climb, 12, dt);
+    if (p.crate) { const mad = !g.secured && !g.contained ? clamp((st.rage - 0.5) / 0.08, 0, 1) : 0, c = p.crate; this.clawT = damp(this.clawT, mad, 14, dt); c.claws.visible = this.clawT > 0.03; if (c.claws.visible) c.paws.forEach((o, i) => { o.scale.setScalar(Math.max(0.01, this.clawT * 1.7)); const arm = o.children.find((m) => m.userData.arm); arm.position.z = -0.12 + Math.abs(Math.sin(this.t * 11 + i * 1.7)) * 0.16; arm.rotation.z = Math.sin(this.t * 13 + i) * 0.5; }); if (!g.secured && !g.contained) this.shake = Math.max(this.shake, st.rage * 0.5); }
     const q = Math.sin(this.pop * Math.PI) * 0.07, murmur = this.wrapped && this.shiver > 0 && !this.drag ? Math.sin(this.t * 38) * 0.02 : 0, r = Math.sin(this.t * 47) * 0.045 * this.shake + murmur + (st.block > 0 ? Math.sin(this.t * 60) * 0.04 * st.block : 0);
     this.pkg.scale.set(1 + q, 1 - q * 1.2, 1 + q); this.pkg.rotation.y = r; const goal = this.drag || { x: 0, z: 0, y: 0 }, P = this.pkg.position, sp = this.drag ? 30 : 11; const ox = P.x, oz = P.z;
     P.x = damp(P.x, goal.x, sp, dt); P.z = damp(P.z, goal.z, sp, dt); P.y = damp(P.y, goal.y + Math.abs(r) * 0.4, 16, dt); this.pkg.rotation.z = damp(this.pkg.rotation.z, clamp((ox - P.x) * 5, -0.4, 0.4), 10, dt) + murmur * 0.5; this.pkg.rotation.x = damp(this.pkg.rotation.x, clamp((P.z - oz) * 5, -0.4, 0.4), 10, dt);

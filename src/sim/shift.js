@@ -420,10 +420,10 @@ export class Shift extends Emitter {
   }
   /** Shut in cardboard and not happy about it: shakes, then a flap flies open and claws come through, then it leaves. */
   stepRage(st, dt) {
-    const g = st.gift, was = st.rage; st.rage += dt / g.h.rage; g.anim = st.rage > 0.62 ? 'swat' : 'struggle'; const past = (k) => was < k && st.rage >= k;
-    if (past(0.3) || past(0.48)) this.emit('boxShake', { station: st.i, gift: g });
-    if (past(0.62)) { const s = Object.keys(st.flaps).filter((k) => isCard(k) && st.flaps[k].on).pop(); if (s) st.flaps[s].on = false; this.emit('boxTear', { station: st.i, gift: g, side: s }); }
-    if (past(0.82)) this.emit('boxShake', { station: st.i, gift: g });
+    const g = st.gift, was = st.rage; st.rage += dt / g.h.rage; g.anim = st.rage > 0.5 ? 'swat' : 'struggle'; const past = (k) => was < k && st.rage >= k;
+    if (past(0.2) || past(0.36)) this.emit('boxShake', { station: st.i, gift: g });
+    if (past(0.5)) { const s = Object.keys(st.flaps).filter((k) => isCard(k) && st.flaps[k].on).pop(); if (s) st.flaps[s].on = false; this.emit('boxTear', { station: st.i, gift: g, side: s }); }
+    if (past(0.68) || past(0.85)) this.emit('boxShake', { station: st.i, gift: g });
     if (st.rage >= 1) this.breakout(st);
   }
   stepStation(st, dt) {
