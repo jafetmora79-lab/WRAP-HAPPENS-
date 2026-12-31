@@ -2,6 +2,7 @@
 // browser tests follow it with a real mouse, so the demonstration can never teach a gesture that does not work.
 import * as THREE from 'three';
 import { STATIONS, TOOL_X, TOOL_Z, TAPE_HOME, BOW_HOME, CHUTE } from './config/layout.js';
+import { BY_HAND } from './config/gifts.js';
 import { isCard } from './config/handling.js';
 import { S } from './sim/gift.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), TREAT = ['fish', 'bread', 'cookie'];
@@ -12,7 +13,7 @@ export const grip = (floor, g) => { const s = floor.view(g).size; return V(g.x, 
 
 export function calm(sh, floor, g) {
   if (g.state === S.NEUTRALIZING || g.tween) return null; const at = grip(floor, g), tap = (what) => ({ do: 'tap', what, path: [at], g });
-  if (g.thaw) return tap('ice'); if (g.method === 'latch' || g.method === 'switch') return g.b.phase === 'warn' ? null : tap(g.method); if (g.id === 'umbrella' && g.b.phase === 'big') return tap('close');
+  if (g.thaw) return tap('ice'); if (BY_HAND.includes(g.method)) return g.b.phase === 'warn' ? null : tap(g.method); if (g.id === 'umbrella' && g.b.phase === 'big') return tap('close');
   if (g.b.phase === 'big' || g.b.spook > 0 || g.def.tame) return null;
   const r = g.h.regions && g.bare[0], to = r ? floor.view(g).region(r) : TREAT.includes(g.method) ? V(g.x + Math.sin(g.rot) * 0.2, g.y + floor.view(g).size.y * 0.6, g.z + 0.1) : at;
   return drag('tool', line(bin(g.method), to, 8, 0.25), { tool: g.method, g, region: r, slow: g.id === 'hedgehog' });

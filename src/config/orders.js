@@ -4,7 +4,7 @@ export const ORDERS = {
   teddy: [['One teddy bear', 'It is just a teddy bear'], ['Somebody to hug', 'Already agreed to it'], ['A quiet friend', 'Honestly, no catch']],
   frog: [['One calm desk companion', 'Sits very still'], ['A prince (some assembly)', 'Kissing at own risk']],
   basketball: [['One round thing', 'Already inflated, sorry'], ['A ball that listens', 'It does not']],
-  robot: [['A helpful little helper', 'Knows one direction'], ['Desk robot, obedient', 'Do not wind']],
+  robot: [['A helpful little helper', 'Knows one direction'], ['Desk robot, obedient', 'Batteries included']],
   cactus: [['A soft indoor plant', 'Great for hugs'], ['Something low maintenance', 'Pet gently']],
   crab: [['A friend who holds hands', 'Firm handshake'], ['Seaside souvenir', 'Souvenir disagrees']],
   hedgehog: [['One plush pincushion', 'Please do not shout'], ['A cuddly brush', 'Easily startled']],

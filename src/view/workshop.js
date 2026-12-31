@@ -74,7 +74,7 @@ export class Workshop {
     this.floor.receiveShadow = true;
     put(r, new THREE.PlaneGeometry(RIGHT - LEFT, FRONT - BACK), new THREE.MeshStandardMaterial({ map: plankTexture('#5a3821', '#2e1a0e', 8, [2.5, 3.6]), roughness: 0.95 }), [(LEFT + RIGHT) / 2, TOP - 0.05, (FRONT + BACK) / 2], [Math.PI / 2, 0, 0]);
     const wins = [{ x: -3.7, y: -0.1, w: 2.2, h: 2.75 }, { x: 1.75, y: -0.1, w: 2.2, h: 2.75 }];
-    const back = logWall(LEFT, RIGHT, FLOOR, TOP, [...wins, { x: DOOR.x - DOOR.w / 2, y: FLOOR, w: DOOR.w, h: DOOR.h }]); back.position.z = BACK; r.add(back);
+    const back = logWall(LEFT, RIGHT, FLOOR, TOP, [...wins, { x: DOOR.x - DOOR.w / 2, y: FLOOR, w: DOOR.w, h: DOOR.h, bare: true }]); back.position.z = BACK; r.add(back);
     const view = new THREE.MeshBasicMaterial({ map: windowView(), color: '#c9d6ea' });
     for (const o of wins) {
       const cx = o.x + o.w / 2, cy = o.y + o.h / 2;

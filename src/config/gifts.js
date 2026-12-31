@@ -2,7 +2,7 @@
 // `behavior` picks a controller from sim/behaviors.js, `params` tunes it, `method` is what calms the gift down.
 export const TOOLS = {
   strap: { name: 'Strap', verb: 'Strap it down', night: 1 },
-  pad: { name: 'Padding', verb: 'Pad the sharp bits', night: 1 },
+  pad: { name: 'Knitted cosy', verb: 'Cover the sharp bits', night: 1 },
   fish: { name: 'Fish', verb: 'Offer a fish', night: 1 },
   band: { name: 'Rubber band', verb: 'Band the jaws shut', night: 3 },
   bread: { name: 'Bread', verb: 'Offer some bread', night: 4 },
@@ -10,28 +10,31 @@ export const TOOLS = {
   shield: { name: 'Lead cover', verb: 'Cover the poles', night: 5 },
 };
 
+/** Things you deal with by hand, no tool from the shelf needed. */
+export const BY_HAND = ['latch', 'switch', 'battery'];
+
 export const GIFTS = {
   teddy: { name: 'The Teddy Bear', family: 'calm', behavior: 'still', method: 'none', difficulty: 'easy', night: 1, model: 'teddy', size: 0.98, audio: 'squeak', reward: 6, tame: true, weight: 0.7,
     params: {}, threat: 'Suspiciously low', counter: 'None needed',
     text: 'The only employee here who understands the assignment.', hint: 'Pick it up and carry it to the mat' },
   frog: { name: 'Hyperactive Frog', family: 'moving', behavior: 'moving', method: 'strap', difficulty: 'easy', night: 2, model: 'frog', size: 0.92, audio: 'ribbit',
-    params: { mode: 'hop', speed: 1, interval: 1.25, escapeAfter: 15 }, threat: 'Moderate', counter: 'Restraint strap',
+    params: { mode: 'hop', speed: 1, interval: 0.95, escapeAfter: 15 }, threat: 'Moderate', counter: 'Restraint strap',
     text: 'Reaches top speed in every direction except the one you want.', hint: 'Grab a strap and catch it between jumps' },
   basketball: { name: 'Runaway Basketball', family: 'moving', behavior: 'moving', method: 'strap', difficulty: 'easy', night: 1, size: 0.8, audio: 'bounce',
     params: { mode: 'roll', kick: 1.5, accel: 0.05, max: 2.6, escapeAfter: 18 }, threat: 'Mild', counter: 'Restraint strap',
     text: 'Asked for by a child who wanted a square one, for wrapping reasons.', hint: 'Grab a strap and catch the ball' },
-  robot: { name: 'Wind-Up Robot', family: 'moving', behavior: 'moving', method: 'strap', difficulty: 'easy', night: 2, size: 0.98, audio: 'tick', tapsToSecure: 3,
-    params: { mode: 'walk', speed: 0.62, escapeAfter: 20 }, threat: 'Moderate', counter: 'Strap, or unwind the key',
-    text: 'Walks in a straight line until something stops it. Nothing has filed the paperwork to do so.', hint: 'Strap it, or tap the key to unwind it' },
+  robot: { name: 'Unstoppable Robot', family: 'moving', behavior: 'moving', method: 'battery', difficulty: 'easy', night: 2, size: 0.98, audio: 'tick',
+    params: { mode: 'walk', speed: 0.62, escapeAfter: 20, floored: 4 }, threat: 'Moderate', counter: 'Tip it over, pull the batteries',
+    text: 'Walks in a straight line until something stops it. Nothing has filed the paperwork to do so.', hint: 'Click to tip it over, click again to pull the batteries' },
   cactus: { name: 'Huggable Cactus', family: 'destructive', behavior: 'destructive', method: 'pad', difficulty: 'easy', night: 1, size: 1.0, audio: 'prick',
-    params: { mode: 'static' }, threat: 'Mild', counter: 'Foam padding',
-    text: 'The order form said "low maintenance". It did not say "low".', hint: 'Cover the spikes with padding' },
+    params: { mode: 'static' }, threat: 'Mild', counter: 'Knitted cosies',
+    text: 'The order form said "low maintenance". It did not say "low".', hint: 'Pull a cosy over each spiky end' },
   crab: { name: 'Litigious Crab', family: 'destructive', behavior: 'destructive', method: 'pad', toolUses: 2, difficulty: 'medium', night: 3, model: 'crab', size: 1.02, audio: 'snip', sideways: true,
-    params: { mode: 'snap', period: 5.5, warn: 1.2 }, threat: 'High', counter: 'Two padded mittens',
+    params: { mode: 'snap', period: 5.5, warn: 1.2 }, threat: 'High', counter: 'Two knitted mittens',
     text: 'Has never lost an argument, or a finger. Several of the fingers were ours.', hint: 'One mitten for each claw' },
   hedgehog: { name: 'Nervous Hedgehog', family: 'destructive', behavior: 'destructive', method: 'pad', difficulty: 'medium', night: 4, model: 'hedgehog', size: 0.98, audio: 'squeak',
-    params: { mode: 'startle', speed: 9, radius: 1.15, hold: 1.4 }, threat: 'High', counter: 'Padding, slowly',
-    text: 'Startled by loud noises, quiet noises, and the word "noises".', hint: 'Move slowly, then pad it' },
+    params: { mode: 'startle', speed: 9, radius: 1.15, hold: 1.4 }, threat: 'High', counter: 'A cosy, slowly',
+    text: 'Startled by loud noises, quiet noises, and the word "noises".', hint: 'Move slowly, then slip a cosy on' },
   pufferfish: { name: 'Dramatic Pufferfish', family: 'expanding', behavior: 'expanding', method: 'strap', difficulty: 'medium', night: 2, model: 'pufferfish', size: 0.86, audio: 'puff', noMods: ['giant'],
     params: { small: 1.9, warn: 0.5, big: 1.25, grow: 1.6, auto: true }, threat: 'Moderate', counter: 'Strap it while small',
     text: 'Takes everything personally, then takes up everything personally.', hint: 'Strap it while it is small' },

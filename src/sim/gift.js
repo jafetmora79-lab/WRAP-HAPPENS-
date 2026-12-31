@@ -47,7 +47,7 @@ export class Gift {
     this.t = 0;                    // seconds in the current state
     this.age = 0;                  // seconds loose on the bench
     // what the views read, whatever the behaviour is
-    this.pose = { alert: 0, open: 0, inflate: 0, moving: 0, spikes: 0, on: 1, unwind: 0 };
+    this.pose = { alert: 0, open: 0, inflate: 0, moving: 0, spikes: 0, on: 1, fall: 0 };
     this.b = {};                   // behaviour scratch space
     this.method = this.def.method;
     // body on the table

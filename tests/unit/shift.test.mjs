@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Shift } from '../../src/sim/shift.js';
 import { S } from '../../src/sim/gift.js';
-import { GIFTS, GIFT_IDS } from '../../src/config/gifts.js';
+import { GIFTS, GIFT_IDS, BY_HAND } from '../../src/config/gifts.js';
 import { MODIFIERS, compatible, modAllowed } from '../../src/config/modifiers.js';
 import { UPGRADES } from '../../src/config/upgrades.js';
 import { NIGHTS } from '../../src/config/nights.js';
@@ -18,7 +18,7 @@ const arrive = (s, id, mods = []) => { const g = s.spawn(id, mods); assert.ok(st
 const calm = (s, g) => step(s, 30, () => {
   if (g.secured) return true;
   if (g.state !== S.ACTIVE) return false;
-  if (g.thaw || g.method === 'switch' || g.method === 'latch') s.tap(g); else if (s.useTool(g.method, g) === 'timing') s.tap(g);
+  if (g.thaw || BY_HAND.includes(g.method)) s.tap(g); else if (s.useTool(g.method, g) === 'timing') s.tap(g);
   return g.secured;
 });
 const ready = (s, g) => { assert.ok(calm(s, g), `${g.id} can be calmed`); assert.ok(s.place(g)); step(s, 1); return s.stations[0]; };

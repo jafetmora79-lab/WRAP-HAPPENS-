@@ -1,4 +1,6 @@
 // quota / time are tuned with `npm run test:sim` (tests/balance.mjs).
+/** How lively everything is, night by night; every shift also speeds up by RUSH from the first bell to the last. */
+export const PACE = [1, 1.05, 1.12, 1.2, 1.28], RUSH = 0.18;
 export const NIGHTS = [
   { date: 'December 20', title: 'First Day on the Job', quota: 8, time: 180, bench: 2, interval: 3.4, hazards: 1, modifiers: 0, maxMods: 0, events: [],
     unlocks: ['teddy', 'cat', 'cactus', 'basketball'] },

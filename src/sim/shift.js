@@ -4,7 +4,7 @@ import { Emitter, makeRng, clamp, dist } from '../core/util.js';
 import { GIFTS, GIFT_IDS } from '../config/gifts.js';
 import { MODIFIERS, compatible, modAllowed } from '../config/modifiers.js';
 import { ECONOMY, TIMING, comboMultiplier } from '../config/economy.js';
-import { NIGHTS, ENDLESS } from '../config/nights.js';
+import { NIGHTS, ENDLESS, PACE, RUSH } from '../config/nights.js';
 import { BELT, SLOTS, BASE_SLOTS, HOLDING_SLOTS, STATIONS, ROAM } from '../config/layout.js';
 import { PROFILES, OPPOSITE, flapsOf, isCard } from '../config/handling.js';
 import { Table, contact } from './physics.js';
@@ -323,6 +323,8 @@ export class Shift extends Emitter {
     const ok = this.pool.filter((id) => (!GIFTS[id].disruptive || hazards < this.cfg.hazards) && !(id === last && id === prev));
     return this.rng.weighted(ok, (id) => (GIFTS[id].weight ?? 1) * (id === last ? 0.15 : this.recent.includes(id) ? 0.55 : 1) * (GIFTS[id].night === this.night ? 1.35 : 1));
   }
+  /** Presents get livelier with every night, and through each shift. */
+  get pace() { return this.tutorial ? 1 : this.endless ? 1.25 + Math.min(0.5, this.stats.delivered * 0.012) : (PACE[this.night - 1] ?? 1) * (1 + RUSH * clamp(1 - this.timeLeft / this.totalTime, 0, 1)); }
   pickMods(def) {
     const mods = [];
     const force = this.event?.id === 'golden' && !this.event.used;
@@ -339,7 +341,7 @@ export class Shift extends Emitter {
   }
   spawn(id = this.pickGift(), mods) {
     const g = new Gift(id, mods ?? this.pickMods(GIFTS[id]));
-    g.x = BELT.x0; g.y = BELT.y; g.z = BELT.z;
+    g.x = BELT.x0; g.y = BELT.y; g.z = BELT.z; g.speed *= this.pace;
     const [item, note] = this.rng.pick(ORDERS[id]);
     g.order = { to: this.rng.pick(KIDS), item, note };
     this.gifts.push(g); this.spawned++;
@@ -381,7 +383,7 @@ export class Shift extends Emitter {
     g.t += dt;
     const frozenTime = this.brakeT > 0;
     if (g.expressT > 0 && !this.tutorial) { g.expressT -= dt; if (g.expressT <= 0) { g.expressT = 0; this.emit('expressLate', { gift: g }); } }
-    g.stepTween(dt);
+    g.stepTween(dt); g.pose.fall += ((g.b.down ? 1 : 0) - g.pose.fall) * Math.min(1, dt * 11);
     const c = CONTROLLERS[g.def.behavior], st = g.station;
     if (g.state === S.ACTIVE && !g.tween) {
       if (g.thaw || frozenTime) { g.want = STILL; if (frozenTime) g.vx = g.vz = 0; g.anim = 'idle'; }
@@ -412,7 +414,7 @@ export class Shift extends Emitter {
     if (st && !g.secured && !g.tween && !g.thaw && !frozenTime && (g.state === S.ON_STATION || g.state === S.FOLDING)) {
       c.inside?.(g, dt, this, st);
       if (st.wrap === 'crate') this.stepRage(st, dt * g.speed);
-      else if (g.t > g.h.restless / g.speed && !Object.values(st.flaps).some((f) => f.on)) { this.spring(st, 2.6); this.emit('hopOff', { gift: g }); }
+      else if (!g.b.down && g.t > g.h.restless / g.speed && !Object.values(st.flaps).some((f) => f.on)) { this.spring(st, 2.6); this.emit('hopOff', { gift: g }); }
     }
     if (g.secured) { g.pose.open += (0 - g.pose.open) * Math.min(1, dt * 14); g.pose.inflate = g.pose.open * ((g.def.params.grow ?? 1) - 1); }
     if (g.body) g.pose.moving = Math.hypot(g.vx, g.vz) > 0.08 ? 1 : 0;

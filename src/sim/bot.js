@@ -1,4 +1,5 @@
 // Simulated elf with one pair of hands and human-ish delays. Runs the title screen's demo shift, the balance runs and the soak test.
+import { BY_HAND } from '../config/gifts.js';
 
 // Seconds per physical action, travel included: see `npm run test:pace` for how long real pointer gestures take.
 export const SKILL = {
@@ -35,7 +36,7 @@ export class Bot {
     const s = this.s, k = this.k;
     if (g.state === 'NEUTRALIZING') return null;
     if (g.thaw) return [0.25, () => s.tap(g)];
-    if (g.method === 'latch' || g.method === 'switch') return g.b.phase === 'warn' ? null : [k.tool * 0.6, () => s.tap(g)];
+    if (BY_HAND.includes(g.method)) return g.b.phase === 'warn' ? null : [k.tool * 0.6, () => s.tap(g)];
     if (g.id === 'umbrella' && g.b.phase === 'big') return [k.tool * 0.5, () => s.tap(g)];
     if (g.b.phase === 'big' || g.b.spook > 0 || g.def.tame) return null;
     return [k.tool * (g.uses ? 0.7 : 1), () => { if (this.rng() > k.miss) s.useTool(g.method, g); }];

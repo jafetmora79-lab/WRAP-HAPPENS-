@@ -28,7 +28,7 @@ class Game {
     this.floor = new Floor(this.stage, this.workshop, this.audio, this.snap); this.floor.known = (id) => (this.save?.gifts[id]?.wrapped || 0) + (this.shift?.stats.wrapped[id] || 0);
     this.input = new Input(this.stage.renderer.domElement, this.stage, this.floor);
     this.ui = this.floor.ui = new UI(document.getElementById('ui'), {
-      settings: this.settings, setting: () => this.applySettings(), sound: (n) => this.audio.play(n), menu: () => this.menu(), newGame: () => this.newGame(), cont: () => this.cont(), endless: () => this.play({ endless: true }), list: (from) => this.list(from),
+      settings: this.settings, setting: () => this.applySettings(), sound: (n) => this.audio.play(n), menu: () => this.menu(), newGame: () => this.newGame(), cont: () => this.cont(), endless: () => this.play({ endless: true }), list: (from) => this.list(from), display: (id, c) => this.display(id, c), cheer: () => { if (this.show) this.show.hop = 1; },
       finish: () => this.shift?.finish(), pause: () => this.pause(), resume: () => this.resume(), skip: () => this.endLesson(true), afterSummary: () => this.afterSummary(), buy: (id) => this.buy(id), nextNight: () => this.nextNight(), preview: (id, c) => this.preview(id, c), shopEndless: () => this.shop(),
     });
     this.workshop.crew.onSay = (text, at) => this.ui.say(text, () => this.floor.screen(at()));
@@ -40,8 +40,10 @@ class Game {
     this.stage.go('menu', true); this.menu(); this.last = performance.now(); requestAnimationFrame((t) => this.loop(t));
   }
   applySettings() { this.audio.apply(); this.stage.motion = this.settings.motion; if (this.stage.quality !== this.settings.quality || !this.qset) { this.qset = true; this.stage.setQuality(this.settings.quality); } Save.saveSettings(this.settings); }
-  giftIcon(id, dark) { return this.snap.url(`${dark ? 'dark' : 'gift'}:${id}`, () => { const m = makeModel(GIFTS[id]); m.anim?.({ alert: 0, open: id === 'jack' ? 1 : id === 'umbrella' ? 0.8 : 0, moving: 0, on: 1, spikes: 0, inflate: 0, unwind: 0 }, 1, 0.016, { secured: false, speed: 1 }); return m.root; }, 256, { yaw: 0.42, tilt: 0.22, silhouette: dark }); }
-  upIcon(id) { return this.snap.url(`up:${id}`, () => upgradeModel(id), 256, { yaw: { brake: 0.5, wrapper: 0.35 }[id] ?? 0.55, tilt: ['station', 'holding', 'double', 'rail'].includes(id) ? 0.7 : 0.32 }); }
+  giftIcon(id, dark) { return this.snap.url(`${dark ? 'dark' : 'gift'}:${id}`, () => { const m = makeModel(GIFTS[id]); m.anim?.({ alert: 0, open: id === 'jack' ? 1 : id === 'umbrella' ? 0.8 : 0, moving: 0, on: 1, spikes: 0, inflate: 0, fall: 0 }, 1, 0.016, { secured: false, speed: 1 }); return m.root; }, 256, { yaw: 0.42, tilt: 0.22, silhouette: dark }); }
+  upIcon(id) { return this.snap.url(`up:${id}`, () => upgradeModel(id), 320, { yaw: { brake: 0.5, wrapper: 0.4, golden: 0.3 }[id] ?? 0.5, tilt: ['station', 'double', 'rail', 'wrapper'].includes(id) ? 0.5 : 0.3 }); }
+  /** The catalogue's shop window: the machine itself, running, on a turntable. */
+  display(id, canvas) { this.show = null; if (!id) return; const root = upgradeModel(id), box = new THREE.Box3().setFromObject(root, true), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), mid = new THREE.Group(); mid.add(root); root.position.sub(new THREE.Vector3(c.x, 0, c.z)); this.show = { up: root.userData, m: {}, root: mid, canvas, fit: { center: new THREE.Vector3(0, c.y, 0), radius: Math.hypot(Math.hypot(s.x, s.z) / 2, s.y / 2) * 0.92 }, yaw: 0.35, spin: 0.55, t: 0, hop: 0, tilt: 0.3 }; this.turn(canvas); }
 
   /** Behind every menu a simulated elf keeps working. */
   demo(up) {
@@ -49,10 +51,11 @@ class Game {
   }
   /** Who is at work and how festive the room is. */
   staff(night = 1, up = {}) { this.workshop.scenery.dress(this.save?.completed ? 5 : night); this.workshop.crew.staff(night, up); }
-  menu() { this.mode = 'menu'; this.ui.hush(); this.workshop.crew.scene('menu'); this.input.enabled = false; this.input.cancel?.(); this.ui.stopHud(); this.audio.setBelt(false); if (!this.demoShift) { this.demo(); this.workshop.unload(); } this.stage.go('menu'); this.ui.menu(this.save); }
+  menu() { this.mode = 'menu'; this.show = null; this.ui.hush(); this.workshop.crew.scene('menu'); this.input.enabled = false; this.input.cancel?.(); this.ui.stopHud(); this.audio.setBelt(false); if (!this.demoShift) { this.demo(); this.workshop.unload(); } this.stage.go('menu'); this.ui.menu(this.save); }
   newGame() { this.save = Save.fresh(); Save.persist(this.save); this.play(); }
   cont() { const s = this.save; if (s.completed) this.shop(); else if (s.stats.shifts > 0) this.shop(); else this.play(); }
   play({ endless = false } = {}) {
+    this.show = null;
     const s = this.save, night = endless ? 5 : s.night, cfg = endless ? ENDLESS : NIGHTS[night - 1];
     this.demoShift = null; this.floor.days = 0; this.workshop.incident(0); this.workshop.unload();
     this.shift = new Shift({ night, upgrades: { ...s.up }, endless, retries: endless ? 0 : s.retries, tutorial: !endless && night === 1 && !s.tutorial });
@@ -84,7 +87,9 @@ class Game {
   }
   list(from) { const back = () => (from === 'shop' ? this.shop() : this.menu()); this.ui.list(this.save, (id, dark) => this.giftIcon(id, dark), back); }
   preview(id, canvas) {
-    this.show = null; if (!id) return; const m = makeModel(GIFTS[id]), root = new THREE.Group(); root.add(m.root); const fit = { center: new THREE.Vector3(0, m.size.y / 2, 0), radius: Math.max(m.size.x, m.size.z, m.size.y) * 0.72 }; this.show = { m, root, canvas, fit, yaw: 0.4, spin: 0.5, t: 0 };
+    this.show = null; if (!id) return; const m = makeModel(GIFTS[id]), root = new THREE.Group(); root.add(m.root); const fit = { center: new THREE.Vector3(0, m.size.y / 2, 0), radius: Math.max(m.size.x, m.size.z, m.size.y) * 0.72 }; this.show = { m, root, canvas, fit, yaw: 0.4, spin: 0.5, t: 0 }; this.turn(canvas);
+  }
+  turn(canvas) {
     canvas.onpointerdown = (e) => { canvas.setPointerCapture(e.pointerId); this.show.drag = e.clientX; }; canvas.onpointermove = (e) => { const s = this.show; if (s?.drag !== undefined) { s.yaw -= (e.clientX - s.drag) * 0.012; s.drag = e.clientX; } }; canvas.onpointerup = () => { if (this.show) this.show.drag = undefined; };
   }
   loop(now) {
@@ -94,6 +99,7 @@ class Game {
     if (play) live.update(dt); else if (this.demoShift) { this.demoShift.update(dt); this.bot.update(dt); if (this.demoShift.over) this.demo(this.mode === 'menu' ? undefined : { ...this.save.up }); }
     const ptr = this.input.update(dt); if (this.mode !== 'paused') this.floor.update(dt, { hover: ptr.hover });
     const s = this.shift || this.demoShift, first = s.beltLine; this.workshop.update(dt, { belt: this.mode !== 'paused' ? s.beltV : 0, curtain: first.some((g) => g.x > -7.3 && g.x < -6.3), ready: s.stations.some((q) => s.stage(q) === 'done'), still: this.mode === 'paused', progress: this.shift ? 1 - s.timeLeft / s.totalTime : undefined });
+    this.audio.mood(play && !s.tutorial ? { night: s.endless ? 6 : s.night, heat: s.timeLeft < 10 ? 3 : s.timeLeft < 30 ? 2 : 1, progress: 1 - s.timeLeft / s.totalTime } : play || this.mode === 'paused' ? { night: 1, heat: 0.5, progress: 0 } : { heat: 0 });
     if (play) {
       this.audio.setBelt(!!s.beltMoving); this.ui.tick(s, this.save.coins, this.input.hint); if (s.timeLeft < 10 && !s.tutorial) { const n = Math.ceil(s.timeLeft); if (n !== this.tock) { this.tock = n; this.audio.play('tock'); } }
       if (this.lesson?.done) this.endLesson(); else if (this.lesson) { const st = this.lesson.step(); if (st) { st.dt = dt; this.ui.coach(st, st.path?.map((v) => this.floor.screen(v))); } }
@@ -101,7 +107,7 @@ class Game {
     if (this.mode === 'finale' && (this.wait -= dt) <= 0) this.verdict(); this.ui.follow();
     if (this.party > 0) { this.party -= dt; if (Math.random() < dt * 7) this.floor.fx.burst(this.stage.view === 'finale' ? 0.6 + Math.random() * 4.4 : -2.5 + Math.random() * 5, 1.6, this.stage.view === 'finale' ? -1.4 - Math.random() * 1.6 : Math.random(), ['#c23a30', '#3f7a4c', '#f1e3c6', '#e0ac3e'], 24, { up: 4, gravity: 3.4, life: 2, size: 0.09 }); }
     this.stage.update(dt, this.input.m);
-    if (this.show) { const q = this.show; q.t += dt; if (q.drag === undefined) q.yaw += dt * q.spin; q.m.mixer?.update(dt); q.m.rig?.update(dt, { anim: 'idle', t: q.t, v: 0, gait: 0, alert: 0, spikes: 0, open: 0, y: 0 }, !!q.m.mixer); q.m.anim?.({ alert: 0, open: ['jack', 'umbrella'].includes(this.ui.cur) ? 0.5 + 0.5 * Math.sin(q.t * 1.5) : 0, moving: 1, on: 1, spikes: 0, inflate: 0, unwind: 0 }, q.t, dt, { secured: false, speed: 0.5 }); this.snap.draw(q.root, q.canvas, { yaw: q.yaw, tilt: 0.2, fit: q.fit }); }
+    if (this.show) { const q = this.show; q.t += dt; if (q.drag === undefined) q.yaw += dt * q.spin; if (q.up) { q.hop = Math.max(0, q.hop - dt * 1.3); q.yaw += dt * 11 * q.hop * q.hop; const k = Math.sin(q.hop * Math.PI); q.root.position.y = k * 0.12; q.root.scale.setScalar(1 + k * 0.1); q.up.tick(dt, q.t); this.snap.draw(q.root, q.canvas, { yaw: q.yaw, tilt: q.tilt, fit: q.fit }); this.stage.render(); return; } q.m.mixer?.update(dt); q.m.rig?.update(dt, { anim: 'idle', t: q.t, v: 0, gait: 0, alert: 0, spikes: 0, open: 0, y: 0 }, !!q.m.mixer); q.m.anim?.({ alert: 0, open: ['jack', 'umbrella'].includes(this.ui.cur) ? 0.5 + 0.5 * Math.sin(q.t * 1.5) : 0, moving: 1, on: 1, spikes: 0, inflate: 0, fall: 0 }, q.t, dt, { secured: false, speed: 0.5 }); this.snap.draw(q.root, q.canvas, { yaw: q.yaw, tilt: 0.2, fit: q.fit }); }
     this.stage.render();
   }
 }

@@ -63,12 +63,13 @@ export function put(parent, geometry, material, [x, y, z] = [0, 0, 0], [rx, ry, 
 export const group = (parent, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); parent?.add(g); return g; };
 export function shadows(o, cast = true, receive = true) { o.traverse((m) => { if (m.isMesh) { m.castShadow = cast; m.receiveShadow = receive; } }); return o; }
 
-/** Collapses a static group into one mesh per material. */
+/** Collapses a static group into one mesh per material. The pieces it was made of leave the scene: drawn twice in the same
+ *  place, the two copies would fight for every pixel and flicker. */
 export function bake(root, { cast = true, receive = true } = {}) {
   root.updateMatrixWorld(true);
-  const inv = root.matrixWorld.clone().invert(), by = new Map();
+  const inv = root.matrixWorld.clone().invert(), by = new Map(), used = [];
   root.traverse((m) => {
-    if (!m.isMesh || m.isInstancedMesh) return;
+    if (!m.isMesh || m.isInstancedMesh) return; used.push(m);
     let g = m.geometry.clone();
     if (g.index) g = g.toNonIndexed();
     g.applyMatrix4(inv.clone().multiply(m.matrixWorld));
@@ -82,6 +83,7 @@ export function bake(root, { cast = true, receive = true } = {}) {
     const key = m.material.uuid + ('color' in g.attributes);
     (by.get(key) ?? by.set(key, { mat: m.material, list: [] }).get(key)).list.push(g);
   });
+  for (const m of used) m.removeFromParent();
   const out = new THREE.Group();
   for (const { mat: material, list } of by.values()) { const mesh = new THREE.Mesh(mergeGeometries(list), material); mesh.castShadow = cast; mesh.receiveShadow = receive; out.add(mesh); }
   out.position.copy(root.position); out.quaternion.copy(root.quaternion); out.scale.copy(root.scale);

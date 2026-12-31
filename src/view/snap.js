@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 export class Snap {
   constructor(stage) {
-    this.stage = stage; const s = this.scene = new THREE.Scene(); s.environment = stage.env; s.environmentIntensity = 0.5;
-    s.add(new THREE.HemisphereLight('#fff1dc', '#a77a58', 2.0)); const d = new THREE.DirectionalLight('#ffe6c2', 2.6); d.position.set(-2, 4, 5); s.add(d); const b = new THREE.DirectionalLight('#8fb4ff', 1.2); b.position.set(3, 2, -4); s.add(b);
+    this.stage = stage; const s = this.scene = new THREE.Scene(); s.environment = stage.env; s.environmentIntensity = 0.32;
+    s.add(new THREE.HemisphereLight('#ffeeda', '#6e4630', 1.05)); const d = new THREE.DirectionalLight('#ffdfb4', 2.35); d.position.set(-2, 4, 5); s.add(d); const b = new THREE.DirectionalLight('#8fb4ff', 1.5); b.position.set(3, 2, -4); s.add(b);
     this.cam = new THREE.PerspectiveCamera(28, 1, 0.1, 50); this.cache = new Map(); this.box = new THREE.Box3(); this.c = new THREE.Vector3(); this.r = new THREE.Vector3();
   }
   /** Draws `obj` into a 2D canvas. fit = {center, radius} can be reused for steady live views. */

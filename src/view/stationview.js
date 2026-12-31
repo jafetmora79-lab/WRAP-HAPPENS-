@@ -9,15 +9,15 @@ import { SACK } from './scenery.js';
 import { isCard } from '../config/handling.js';
 import { clamp, lerp, smooth, easeOutBack, damp } from '../core/util.js';
 
-const A = new THREE.Vector3(), FUR = { cat: '#d9772e', goose: 'white', frog: '#6da83c', raccoon: '#5b5c60', hedgehog: '#7d3026' };
-const paper = (id) => !isCard(id);
+const A = new THREE.Vector3(), FUR = { cat: '#d9772e', goose: 'white', frog: '#6da83c', raccoon: '#5b5c60', hedgehog: '#7d3026', crab: '#c4452c' }, RAY = new THREE.Raycaster(), OUT = new THREE.Vector3(0, 0, 1);
+const airEye = 0.05, paper = (id) => !isCard(id);
 
 export class StationView {
   constructor(scene, i) {
     this.i = i; this.root = group(scene, STATIONS[i].x, 0.03, STATIONS[i].z); this.pkg = group(this.root); this.blob = blob(this.root, 0.8, 0.5); this.t = i * 3; this.reset();
     this.dim = { w: 0.9, h: 0.8, d: 0.8 };
   }
-  reset() { this.parcel = null; this.open = 0; this.fresh = {}; this.wrapped = false; this.drag = null; this.hold = { side: null, both: null, t: 0, tape: 0, from: 0 }; this.shake = 0; this.pop = 0; this.shiver = 0; this.tears = {}; this.cover = 0; this.lid = 0; this.hover = null; this.back = null; this.clawT = 0; this.rise = 0; }
+  reset() { this.parcel = null; this.open = 0; this.fresh = {}; this.wrapped = false; this.drag = null; this.hold = { side: null, both: null, t: 0, tape: 0, from: 0 }; this.shake = 0; this.pop = 0; this.shiver = 0; this.tears = {}; this.cover = 0; this.lid = 0; this.hover = null; this.back = null; this.clawT = 0; this.rise = 0; this.liveT = 0; }
   /** Called when a present lands: the paper takes its shape from the present's own profile. */
   begin(g, st) {
     this.release()?.removeFromParent(); const h = { ...g.h, fur: FUR[g.id] };
@@ -25,13 +25,14 @@ export class StationView {
     p.bow = bowModel(st.pattern, 1.05); p.bow.position.copy(p.bowAt); p.bow.rotation.x = p.bowTilt || 0; p.bow.visible = false; p.root.add(p.bow); this.blob.scale.setScalar(Math.max(this.dim.w, this.dim.d) * 1.5);
   }
   /** Detaches the finished parcel so it can fly off while the station is already free. */
-  release() { const p = this.pkg; this.pkg = group(this.root); const had = this.parcel; this.reset(); if (!had) { p.removeFromParent(); return null; } return p; }
+  release() { this.sign(9); const p = this.pkg; this.pkg = group(this.root); const had = this.parcel; this.reset(); if (!had) { p.removeFromParent(); return null; } return p; }
   /** Packs the present down so nothing pokes through. Returns { scale, y, lie }. */
-  fit(size, reach = size) {
+  fit(size, reach = size, fall = 0) {
     const p = this.parcel; if (!p) return null; const { w, h, d } = this.dim, crate = p.crate, roll = p.wrap === 'roll', k = roll ? 1 : this.cover, m = crate ? 0.86 : p.wrap === 'tall' ? 0.78 : p.wrap === 'soft' ? 0.86 : 0.9, s = roll || crate ? [size.x, size.y, size.z] : [reach.x, reach.y, reach.z];
     if (roll) return { scale: [Math.min(1, (d * 0.9) / s[0]), Math.min(1, (w * 0.97) / s[1]), Math.min(1, (d * 0.9) / s[2])], y: 0.03 + d / 2, lie: true };
-    if (crate) { const q = Math.min(1, (w * m) / s[0], (d * m) / s[2]); return { scale: [q, lerp(q, Math.min(q, (h * (this.g.h.padded ? 0.6 : 0.92)) / s[1]), clamp(this.lid * 2.4, 0, 1)), q], y: 0.06 + this.rise, lie: false }; }
+    if (crate) { const q = Math.min(1, (w * m) / s[0], (d * m) / s[2]); return { scale: [q, lerp(q, Math.min(q, (h * (this.g.h.padded ? 0.6 : this.g.h.regions ? 0.68 : 0.92)) / s[1]), clamp(this.lid * 2.4, 0, 1)), q], y: 0.06 + this.rise, lie: false }; }
     if (p.wrap === 'round') { const q = lerp(1, Math.min(1, (w * m) / s[0], (d * m) / s[2], (h * 0.88) / s[1], reach.ball ? (Math.min(w, d, h) * 0.88) / reach.ball : 1), k); return { scale: [q, q, q], y: 0.03 + k * h * 0.03, lie: false, tuck: k }; }
+    if (fall > 0.5) return { scale: [Math.min(1, (w * m) / s[0]), Math.min(1, (d * 0.8) / s[1]), Math.min(1, (h * 0.9) / s[2])], y: 0.03, lie: false, tuck: k };      // flat on its face
     const round = p.wrap === 'wide' ? 0.9 : p.wrap === 'box' ? 0.94 : 1; return { scale: [lerp(1, Math.min(1, (w * m * round) / s[0]), k), lerp(1, Math.min(1, (h * 0.93 * round) / s[1]), k), lerp(1, Math.min(1, (d * m * round) / s[2]), k)], y: 0.03, lie: false, tuck: k };
   }
 
@@ -70,6 +71,14 @@ export class StationView {
   /** A run of points a grabbed edge passes through, for the ghost hand. */
   path(id, n = 14) { const q = this.parcel?.panels[id]; if (!q) return null; const pull = this.straight(id, q); if (pull) { const [a, b] = pull; return Array.from({ length: n + 1 }, (_, i) => a.clone().lerp(b, i / n)); } const [row, col] = q.grips[0]; return Array.from({ length: n + 1 }, (_, i) => this.world(q.point(row, col, (i / n) * 0.96, new THREE.Vector3()))); }
 
+  /** Holes, then the stamp, `t` seconds after the last fold. They sit on the paper wherever it ended up. */
+  sign(t) {
+    const L = this.parcel?.live; if (!L) return; if (!this.wrapped) { L.g.visible = false; return; }
+    if (!L.g.visible) { L.g.visible = true; this.pkg.updateWorldMatrix(true, true); const sheets = Object.entries(this.parcel.panels).filter(([k]) => paper(k)).map(([, q]) => q.root ?? q.pivot), Q = new THREE.Vector3(), N = new THREE.Matrix3(); for (const o of [...L.holes, L.stamp]) { const [x, y] = o.userData.at; RAY.set(this.world(A.set(x, y, 3)).clone(), Q.set(0, 0, -1).transformDirection(this.pkg.matrixWorld)); const hit = RAY.intersectObjects(sheets, true).find((q) => q.object.isMesh && q.face && q.object.material.opacity === 1); o.position.set(x, y, this.dim.d / 2 + 0.04); if (hit) { o.position.copy(this.pkg.worldToLocal(hit.point.clone())); Q.copy(hit.face.normal).applyNormalMatrix(N.getNormalMatrix(hit.object.matrixWorld)).transformDirection(this.pkg.matrixWorld.clone().invert()); if (Q.z < 0) Q.negate(); o.quaternion.setFromUnitVectors(OUT, Q); o.position.addScaledVector(Q, 0.007); } } L.stamp.rotateZ(-0.16); }
+    const was = this.liveT; this.liveT = t; L.holes.forEach((o, i) => { const at = 0.12 + i * 0.13; o.visible = t > at; o.scale.setScalar(Math.max(0.01, easeOutBack(clamp((t - at) / 0.16, 0, 1), 3))); if (was <= at && t > at && t < 5) this.cue?.('hole', o); });
+    const at = 0.66, k = clamp((t - at) / 0.13, 0, 1); L.stamp.visible = t > at; L.stamp.scale.setScalar(1 + (1 - k) * 1.8); L.stamp.material.opacity = 0.35 + 0.65 * k; if (was <= at + 0.13 && t > at + 0.13 && t < 5) { this.cue?.('stamp', L.stamp); this.pop = Math.max(this.pop, 0.8); }
+    const blink = (this.t % 2.7) > 2.55 || t < 0.9 ? 0.05 : 1, look = Math.sin(this.t * 0.9) * 0.3; L.eyes.forEach((e) => { e.scale.y = blink; e.userData.p.position.x = look * airEye; });
+  }
   update(dt, st, stage, open, { hint = 0, cam } = {}) {
     this.t += dt; const g = st.gift, on = !!g && !g.tween, h = this.hold, p = this.parcel; this.blob.visible = !!p && !!g;
     if (!p) return; if (!g) { this.release()?.removeFromParent(); return; }
@@ -79,7 +88,7 @@ export class StationView {
       if (isCard(id)) { lid += t; cards++; } else { sum += t; n++; } if (!f.on || f.t < 0.97) all = 0;
     }
     this.lid = cards ? smooth(lid / cards) : 0; this.cover = n ? clamp((sum / n) * 1.7, 0, 1) : 0;
-    if (all && !this.wrapped) { this.wrapped = true; this.pop = 1; } if (!all) this.wrapped = false;
+    if (all && !this.wrapped) { this.wrapped = true; this.pop = 1; this.liveT = 0; } if (!all) this.wrapped = false;
     const boxed = !p.crate || g.contained, un = 0.12 + 0.88 * easeOutBack(this.open, 0.9), hot = h.side || this.hover;
     for (const [id, q] of Object.entries(p.panels)) {
       const node = q.root ?? q.pivot, prev = Object.keys(p.panels).filter((k) => paper(k) && !p.panels[k].late), ready = paper(id) ? boxed && (!q.late || p.crate || q instanceof Twist || prev.every((k) => T[k] > 0.9)) : true;
@@ -89,6 +98,7 @@ export class StationView {
       // tears
       const torn = st.torn[id]; if (torn && !this.tears[id]) { this.tears[id] = tear(p.root); } if (this.tears[id]) { const o = this.tears[id]; o.visible = !!torn; if (torn) { const row = Math.round(q.rows * 0.55), col = (q.cols.length - 1) >> 1; q.point(row, col, T[id], o.position); q.point(row + 1, col, T[id], A).sub(o.position); const side = q.point(row, Math.max(0, col - 1), T[id], new THREE.Vector3()).sub(o.position), nn = A.cross(side).normalize(); if (nn.dot(new THREE.Vector3(0, 0.6, 1)) < 0) nn.negate(); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), nn); o.position.addScaledVector(nn, 0.02); } }
     }
+    this.sign(this.liveT + dt);
     p.base.visible = !p.crate && p.wrap !== 'roll' && this.open > 0.02; p.core.visible = this.wrapped; if (p.crate) p.crate.g.visible = true;
     // tape: laid strips, the one being pulled, and one on its way down
     const k = st.taping ? Math.max(st.tapeT, h.tape) : h.tape; p.tapes.forEach((m, i) => (i < st.tapes ? m.grow(1) : i === st.tapes && (stage === 'tape' || st.taping) ? m.grow(Math.min(1, k), !!h.from && !st.taping) : m.grow(0)));

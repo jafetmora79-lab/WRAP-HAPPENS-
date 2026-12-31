@@ -66,12 +66,12 @@ const moving = {
     if (p.mode === 'hop') {
       if (g.y > 0 || g.vy > 0) { g.anim = 'jump'; return; }
       if (b.air) { b.air = false; w.emit('land', { gift: g }); }
-      g.want = STOP; b.cd -= dt * g.speed; g.pose.alert = b.cd < 0.42 ? 1 : 0; g.anim = b.cd < 0.42 ? 'crouch' : 'look';
-      if (b.cd < 0.42 && !b.goal) { b.goal = w.landing(g, 0.8, 1.7); if (b.goal) faceTo(g, b.goal); }
+      g.want = STOP; b.cd -= dt * g.speed; g.pose.alert = b.cd < 0.3 ? 1 : 0; g.anim = b.cd < 0.3 ? 'crouch' : 'look';
+      if (b.cd < 0.3 && !b.goal) { b.goal = w.landing(g, 0.9, 2); if (b.goal) faceTo(g, b.goal); }
       if (b.cd > 0) return;
-      b.cd = p.interval * w.rng.range(0.8, 1.3); g.pose.alert = 0;
+      b.cd = p.interval * Math.max(0.5, 1 - g.age * 0.035) * w.rng.range(0.75, 1.2); g.pose.alert = 0;                  // the longer it is left, the less it sits still
       if (mayLeave(g, w)) { w.leaveDesk(g); return; }
-      if (b.goal && !w.blocked(g, b.goal.x, b.goal.z)) { g.leap(b.goal.x, b.goal.z, 4.1); b.air = true; w.emit('hop', { gift: g }); } b.goal = null;
+      if (b.goal && !w.blocked(g, b.goal.x, b.goal.z)) { g.leap(b.goal.x, b.goal.z, 3.7); b.air = true; w.emit('hop', { gift: g }); } b.goal = null;
     } else if (p.mode === 'roll') {
       // rolls until friction wins, sits, then thinks of somewhere better to be
       g.want = null; g.anim = 'roll'; if (speedOf(g) > 0.1) { b.idle = w.rng.range(0.9, 1.9); b.face = Math.atan2(g.vx, g.vz); return; }
@@ -79,8 +79,9 @@ const moving = {
       const a = mayLeave(g, w) ? w.rng.range(-0.4, 0.4) : w.rng.range(0, Math.PI * 2), v = Math.min(p.max, p.kick + g.age * p.accel) * g.speed; g.pose.alert = 0;
       g.vx = Math.sin(a) * v; g.vz = Math.cos(a) * v; g.vy = 1.5; g.y = 0.01; b.idle = 1; w.emit('nudge', { gift: g });
     } else {
-      // clockwork: straight on until something solid says otherwise
-      const dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]], v = p.speed * g.speed * (1 - g.pose.unwind);
+      // straight on until something solid says otherwise; flat on its face it can only kick, until it manages to get up
+      if (b.down) { g.want = STOP; g.anim = 'floored'; b.floor -= dt * g.speed; g.pose.alert = b.floor < 1 ? 1 : 0; if (b.floor <= 0) { b.down = false; b.turn = 0.4; g.pose.alert = 0; w.emit('gotUp', { gift: g }); } return; }
+      const dirs = [[0, 1], [1, 0], [0, -1], [-1, 0]], v = p.speed * g.speed * (1 + Math.min(0.8, g.age * 0.03));
       if (b.turn > 0) { b.turn -= dt * g.speed; g.want = STOP; g.anim = 'turn'; if (b.turn <= 0) g.hitN = null; return; }
       const [dx, dz] = dirs[b.dir]; b.face = Math.atan2(dx, dz); g.want = { x: dx * v, z: dz * v }; g.accel = 5; g.anim = 'walk';
       const hit = g.hitN && g.hitN.x * dx + g.hitN.z * dz < -0.4; g.hitN = null;
@@ -89,9 +90,9 @@ const moving = {
     }
   },
   tap(g, w) {
-    if (!g.def.tapsToSecure) return false;
-    g.b.taps = (g.b.taps || 0) + 1; g.pose.unwind = g.b.taps / g.def.tapsToSecure; w.emit('unwind', { gift: g, n: g.b.taps });
-    if (g.b.taps >= g.def.tapsToSecure) w.secure(g);
+    if (g.method !== 'battery') return false;
+    if (!g.b.down) { g.b.down = true; g.b.floor = g.def.params.floored; w.emit('toppled', { gift: g }); return true; }     // first click: over it goes
+    if (g.pose.fall > 0.8) { w.emit('batteries', { gift: g }); w.secure(g); }                                             // second: the hatch is on top now
     return true;
   },
 };

@@ -40,7 +40,7 @@ export function logWall(u0, u1, y0, y1, openings = []) {
   }
   const m = new THREE.Mesh(mergeGeometries(logs), bark); m.receiveShadow = true; root.add(m);
   const frame = mat('#6e4527');
-  for (const o of openings) {
+  for (const o of openings) if (!o.bare) {
     const j = 0.15, d = 0.46;
     put(root, new THREE.BoxGeometry(j, o.h, d), frame, [o.x - j / 2, o.y + o.h / 2, 0.02]); put(root, new THREE.BoxGeometry(j, o.h, d), frame, [o.x + o.w + j / 2, o.y + o.h / 2, 0.02]);
     put(root, new THREE.BoxGeometry(o.w + 0.5, 0.2, d + 0.06), frame, [o.x + o.w / 2, o.y + o.h + 0.1, 0.02]); put(root, new THREE.BoxGeometry(o.w + 0.56, 0.13, d + 0.14), frame, [o.x + o.w / 2, o.y - 0.065, 0.04]);

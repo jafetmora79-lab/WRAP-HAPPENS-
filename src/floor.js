@@ -6,7 +6,7 @@ import { TOOL_MODEL, toolBin, tapeRoll, tapeStand, bowModel, mat_, Machines } fr
 import { Particles } from './view/fx.js';
 import { group, shadows, geo, put, canvasTexture } from './view/kit.js';
 import { onModel } from './view/assets.js';
-import { GIFTS, TOOLS } from './config/gifts.js';
+import { GIFTS, TOOLS, BY_HAND } from './config/gifts.js';
 import { PAPERS } from './config/palette.js';
 import { isCard } from './config/handling.js';
 import { STATIONS, TOOL_X, TOOL_Z, TAPE_HOME, BOW_HOME, BELT, CHUTE } from './config/layout.js';
@@ -23,7 +23,7 @@ export class Floor {
     for (const id of Object.keys(TOOLS)) { const bin = group(root, TOOL_X[id], 0.1, TOOL_Z - 0.14); const box = toolBin(); bin.add(box); const m = shadows(TOOL_MODEL[id]()); m.position.set(0, 0.06, 0); bin.add(m); this.tools[id] = { id, bin, model: m, lift: 0, pulse: 0 }; }
     const ts = tapeStand(); ts.position.set(TAPE_HOME.x, 0, TAPE_HOME.z); root.add(ts); this.roll = shadows(tapeRoll()); this.roll.position.set(TAPE_HOME.x, 0.04, TAPE_HOME.z); root.add(this.roll);
     const bh = group(root, BOW_HOME.x, 0, BOW_HOME.z); bh.add(toolBin()); this.bows = [0, 1, 3].map((p, i) => { const b = bowModel(p, 0.72); b.position.set((i - 1) * 0.15, 0.09 + (i === 1 ? 0.1 : 0), (i % 2) * 0.08); b.rotation.y = i; bh.add(b); return b; }); this.bowBin = bh;
-    this.stations = [0, 1].map((i) => new StationView(root, i));
+    this.stations = [0, 1].map((i) => new StationView(root, i)); for (const s of this.stations) s.cue = (k, o) => { this.sound(k === 'stamp' ? 'stamp' : 'punch'); if (k === 'stamp') this.stage.shake = Math.max(this.stage.shake, 0.14); else { o.getWorldPosition(V); this.fx.burst(V.x, V.y, V.z + 0.05, ['#efe3c8', PAPERS[s.pattern ?? 0].base], 4, { size: 0.035, up: 1, speed: 1 }); } };
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffdf94', transparent: true, opacity: 0, depthWrite: false, toneMapped: false })); this.ring.renderOrder = 2; root.add(this.ring);
     this.hand = group(root); this.hand.visible = false; this.ptr = new THREE.Vector3(0, 0.6, 1);
     this.bubbles = new Map();
@@ -36,7 +36,7 @@ export class Floor {
   }
   stop() { this.off?.(); for (const v of this.views.values()) v.dispose(); this.views.clear(); this.flights.forEach((f) => f.pkg.removeFromParent()); this.flights = []; for (const b of this.bubbles.values()) b.removeFromParent(); this.bubbles.clear(); for (const s of this.stations) { s.release()?.removeFromParent(); s.reset(); } this.tapeHead = null; }
   showTools(shift) { for (const [id, t] of Object.entries(this.tools)) t.bin.visible = TOOLS[id].night <= shift.night; }
-  add(g) { const v = new GiftView(this.root, g); this.views.set(g.uid, v); return v; }
+  add(g) { const v = new GiftView(this.root, g); this.views.set(g.uid, v); v.onBite = (p, kind, n) => { this.sound(n ? 'munch' : 'thud', n); this.fx.burst(p.x, p.y + 0.14, p.z, { fish: ['#4f93ab', '#e58f72', '#f0e6d2'], bread: ['#d99a4e', '#f6e3bb', '#b9712f'], cookie: ['#dba864', '#4a2a1c', '#c98d4c'] }[kind], n ? 9 : 5, { size: 0.036, up: 2.1, speed: 1.3, spread: 0.12, life: 0.7 }); }; return v; }
   view(g) { return this.views.get(g.uid); }
   sound(n, a) { if (!this.quiet) this.audio.play(n, a); }
   float(pos, text, cls) { if (!this.quiet) this.ui?.float(this.screen(pos), text, cls); }
@@ -64,7 +64,10 @@ export class Floor {
       case 'swat': this.sound('whoosh'); this.sound('bounce'); break;
       case 'toolKnocked': { const o = this.tools[d.tool]; if (o) { o.fall = 1; o.dir = Math.sign(o.bin.position.x - g.x) || 1; } this.sound('thud'); this.sound('tick'); break; }
       case 'hop': if (g.id === 'teeth') this.sound('chatter'); break;
-      case 'bonk': case 'unwind': this.sound('tick'); if (type === 'unwind') { v?.react(0.5); this.float(this.above(g), ['', 'Winding down', 'Nearly', 'Click!'][d.n] || ''); } break;
+      case 'bonk': this.sound('tick'); break;
+      case 'toppled': this.sound('topple'); shake(0.35); this.fx.burst(g.x, 0.12, g.z, ['#d9cbb0', '#b79a72', '#efe3c8'], 12, { size: 0.05, up: 1.4, speed: 2, spread: 0.6 }); this.float(this.above(g), 'Timber! Batteries!'); break;
+      case 'batteries': this.sound('unplug'); break;
+      case 'gotUp': this.sound('warn'); this.float(this.above(g), 'It got up again', 'bad'); break;
       case 'warn': this.sound(d.kind === 'expand' ? 'warn' : { snip: 'snip', bite: 'chatter', scratch: 'hiss', untie: 'chitter' }[d.kind] || 'warn'); break;
       case 'attack': this.sound({ snip: 'snip', bite: 'chatter', scratch: 'scratch', blow: 'whoosh' }[d.kind]); break;
       case 'startle': this.sound(g.def.audio); if (g.id === 'hedgehog') this.float(this.above(g), 'Eek!'); break;
@@ -75,8 +78,8 @@ export class Floor {
       case 'ouch': this.sound('prick'); this.sound('ow'); shake(0.22); this.pricked = 0.5; this.fx.burst(this.ptr.x, this.ptr.y + 0.2, this.ptr.z, ['#ff5a3a', '#fff0d0'], 7, { size: 0.05, up: 2, speed: 1.6 }); this.float(this.above(g), d.kind === 'pinch' ? 'Pinched!' : 'Ouch! Hold the pot', 'bad'); break;
       case 'squirm': this.sound(g.def.audio); this.float(this.above(g), 'It is getting loose!', 'bad'); break;
       case 'slipped': this.sound(g.def.audio); this.sound('whoosh'); this.float(this.above(g), 'Wriggled free!', 'bad'); break;
-      case 'neutralizing': v?.apply(d.tool, d.region); this.sound(['fish', 'bread', 'cookie'].includes(d.tool) ? 'munch' : 'tool'); break;
-      case 'secured': this.sound('secure'); if (g.def.family === 'creature') this.sound('purr'); this.fx.burst(g.x, 0.7, g.z, ['#ffe9b0', '#f1e3c6', '#e0ac3e'], 10, { size: 0.045, gravity: 3 }); this.float(this.above(g), { none: 'Good bear', switch: 'Off', latch: 'Latched', strap: 'Strapped', pad: 'Padded', band: 'Snapped shut', shield: 'Covered' }[g.method] || 'Bribed', 'good'); break;
+      case 'neutralizing': v?.apply(d.tool, d.region); if (!['fish', 'bread', 'cookie'].includes(d.tool)) this.sound({ strap: 'buckle', band: 'snap', pad: 'puff' }[d.tool] || 'tool'); break;
+      case 'secured': this.sound('secure'); if (g.def.family === 'creature') this.sound('purr'); this.fx.burst(g.x, 0.7, g.z, ['#ffe9b0', '#f1e3c6', '#e0ac3e'], 10, { size: 0.045, gravity: 3 }); this.float(this.above(g), { none: 'Good bear', switch: 'Off', latch: 'Latched', battery: 'Batteries out', strap: 'Buckled up', pad: 'Cosy', band: 'Snapped shut', shield: 'Covered' }[g.method] || 'Bribed', 'good'); break;
       case 'partly': this.sound('secure'); this.float(this.above(g), d.left > 1 ? `${d.left} more` : 'One more'); break;
       case 'wrongTool': this.sound('wrong'); this.suggest(g); this.float(this.above(g), WRONG[g.id] || 'Not that one', 'bad'); break;
       case 'badTiming': this.sound('boing'); v?.react(1); this.float(this.above(g), { pufferfish: 'Too big!', umbrella: 'Close it first', hedgehog: 'Too spiky!' }[g.id] || 'Not now', 'bad'); break;
@@ -106,7 +109,7 @@ export class Floor {
       case 'jam': this.sound('chitter'); this.float({ x: CHUTE.x, y: 0.7, z: CHUTE.z }, 'Raccoon in the chute!', 'bad'); break; case 'jammed': this.sound('deny'); break;
       case 'delivered': this.deliver(d); break;
       case 'insured': this.float({ x: 0, y: 1.6, z: 0 }, 'Combo insured', 'good'); this.sound('held'); break; case 'comboLost': this.sound('comboLost'); break;
-      case 'snack': this.machines.has('snacks')?.fire(g); this.sound('thwump'); break;
+      case 'snack': { const m = this.machines.has('snacks'); this.sound('thwump'); if (m && v) { m.fire(g); m.aim.updateWorldMatrix(true, true); const p = m.muzzle(); v.tossed = p; this.fx.burst(p.x, p.y, p.z, ['#fff3dc', '#e8d6b8', '#ffcf6a'], 12, { size: 0.06, up: 1.6, speed: 1.6, gravity: 1.5, life: 0.5 }); shake(0.12); } break; }
       case 'brake': this.sound('brake'); this.stage.shake = 0.5; break;
       case 'event': this.sound('event'); if (d.id === 'flicker') this.workshop.flicker = d.time; break;
       case 'quota': this.sound('quota'); for (let i = 0; i < 6; i++) setTimeout(() => this.fx.burst(-2 + i * 0.95, 1.2, 0.3, CONFETTI, 22, { up: 4.5, speed: 2.2, gravity: 4, life: 1.8, size: 0.09 }), i * 110); break;
@@ -122,7 +125,7 @@ export class Floor {
     this.fx.burst(pos.x, pos.y, pos.z, ['#e8b53a', '#ffd76a'], d.perfect ? 16 : 8, { size: 0.07, up: 3.4 }); if (!this.quiet) this.workshop.incident(++this.days);
   }
   icon(method) {
-    const tap = method === 'switch' || method === 'latch' || method === 'tap';
+    const tap = method === 'tap' || BY_HAND.includes(method);
     return this.snap.canvas(`tool:${tap ? 'tap' : method}`, () => { if (!tap) return TOOL_MODEL[method](); const g = group(); put(g, geo.box(0.3, 0.34, 0.2, 0.08), 'cream'); put(g, geo.box(0.1, 0.34, 0.12, 0.04), 'cream', [-0.08, 0.3, 0]); put(g, geo.box(0.12, 0.2, 0.14, 0.04), 'cream', [0.18, 0, 0.04], [0, 0, -0.5]); put(g, geo.box(0.36, 0.12, 0.26, 0.03), 'red', [0, -0.2, 0]); return g; }, 128, { yaw: 0.3, tilt: 0.45 });
   }
   bubbleTex(method) { this.btex ??= {}; return (this.btex[method] ??= canvasTexture(128, 148, (x) => { x.fillStyle = '#fbf1da'; x.strokeStyle = '#5d3820'; x.lineWidth = 6; x.beginPath(); x.arc(64, 62, 56, 2.0, 1.14); x.lineTo(64, 142); x.closePath(); x.fill(); x.stroke(); x.drawImage(this.icon(method), 16, 12, 96, 96); })); }
@@ -139,8 +142,8 @@ export class Floor {
     for (const [uid, v] of this.views) {
       const g = v.g; if (g.state === S.DISPATCHED || !sh.gifts.includes(g)) { v.dispose(); this.views.delete(uid); this.bubbles.get(uid)?.removeFromParent(); this.bubbles.delete(uid); continue; }
       const sv = g.station && this.stations[g.station.i], on = sv?.parcel && g.station.gift === g;
-      v.update(dt, on && !g.tween ? sv.fit(v.size, v.reach) : null); if (on && !g.tween) { v.root.position.x += sv.pkg.position.x; v.root.position.y += sv.pkg.position.y; v.root.rotation.y += sv.pkg.rotation.y; } v.root.visible = v.root.visible && !(on && (sv.wrapped || (g.contained && sv.lid > 0.98)));
-      if (v.treat) v.treat.visible = !on && g.anim !== 'struggle' && g.state !== S.HELD;
+      v.update(dt, on && !g.tween ? sv.fit(v.size, v.reach, g.pose.fall) : null); if (on && !g.tween) { v.root.position.x += sv.pkg.position.x; v.root.position.y += sv.pkg.position.y; v.root.rotation.y += sv.pkg.rotation.y; } v.root.visible = v.root.visible && !(on && (sv.wrapped || (g.contained && sv.lid > 0.98)));
+      if (v.treat) v.treat.visible = (!on || v.meal?.air > 0) && g.anim !== 'struggle' && g.state !== S.HELD;
       this.bubble(g, !this.quiet && !g.secured && (!g.def.tame || g.thaw > 0) && (g.state === S.ACTIVE || g.state === S.ON_STATION) && (hover === g || this.known(g.id) < 2 || g.thaw > 0));
     }
     for (const [uid, b] of this.bubbles) if (!this.views.has(uid)) { b.removeFromParent(); this.bubbles.delete(uid); }

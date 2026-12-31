@@ -220,25 +220,43 @@ export function buildParcel(parent, h, scale, pattern, { giant = 1 } = {}) {
     for (let i = 0; i < giant; i++) { const a = turns * 2 * PI, r = rad + 0.02, P = (x, b) => V(x, r - Math.cos(b) * r, Math.sin(b) * r), h2 = 0.12 / rad, xs = [[-0.62, -0.2, 0.2, 0.62], [-0.42, 0.42], [-0.8, 0.8]][i % 3]; tape(Array.from({ length: 19 }, (_, k) => P(lerp(-w * 0.86, w * 0.86, k / 18), a)), xs.map((q) => [(q / 0.86 + 1) / 2, Array.from({ length: 9 }, (_, k) => { const b = a + lerp(-h2, h2, k / 8); return [P(q * w, b), X, V(0, -Math.cos(b), Math.sin(b))]; })]), V(0, -Math.cos(a), Math.sin(a))); }
     out.core = put(root, geo.cyl(rad * 0.97, rad * 0.97, w * 1.98, 16), paper, [0, rad + 0.01, 0], [0, 0, PI / 2]); out.bowAt = V(0, 2 * rad + 0.03, 0);
   }
+  if (h.live) out.live = alive(root, w, H, h.wrap === 'crate', pattern);
   out.core.visible = false; out.core.castShadow = true;
   return out;
 }
 function topAt(half, x) { for (let i = half.length - 1; i > 0; i--) if (half[i - 1][0] >= x) { const a = half[i], b = half[i - 1]; return b[0] - a[0] < 1e-6 ? a[1] : lerp(a[1], b[1], (x - a[0]) / (b[0] - a[0])); } return half[Math.max(0, half.length - 2)][1]; }
 
+/** Three breathing holes, punched through box and paper in the same places: [x, y] in half widths and heights of the front. */
+export const AIR = [[-0.82, 0.6], [-0.6, 0.71], [-0.38, 0.6]], airR = (w) => Math.min(0.056, w * 0.105);
+/** A hole with a rough rim. */
+export function punched(r, rim = '#f7ecd2') {
+  const g = group(), edge = new THREE.Shape(); for (let i = 0; i < 26; i++) { const a = (i / 26) * 2 * PI, q = r * (1.22 + (i % 2 ? 0.1 : 0) + Math.sin(i * 2.3) * 0.05); edge[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); }
+  put(g, new THREE.ShapeGeometry(edge), new THREE.MeshStandardMaterial({ color: rim, roughness: 1 })).castShadow = false; put(g, new THREE.CircleGeometry(r, 22), new THREE.MeshBasicMaterial({ color: '#160c07' }), [0, 0, 0.003]).castShadow = false; return g;
+}
+const stampTex = (ink, text) => canvasTexture(320, 190, (x) => {
+  x.fillStyle = ink; x.beginPath(); x.roundRect(6, 6, 308, 178, 20); x.fill(); x.strokeStyle = x.fillStyle = text; x.lineWidth = 7; x.beginPath(); x.roundRect(20, 20, 280, 150, 12); x.stroke(); x.textAlign = 'center'; x.font = '900 78px "Alegreya Sans", sans-serif'; x.fillText('LIVE', 160, 104); x.font = '800 27px "Alegreya Sans", sans-serif'; x.fillText('THIS SIDE BREATHES', 160, 142);
+  x.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 240; i++) { x.globalAlpha = 0.25 + (i % 5) * 0.12; x.beginPath(); x.arc((i * 73.7) % 320, (i * 41.3) % 190, 0.8 + (i % 4) * 0.7, 0, 7); x.fill(); }
+}), stampMap = {};
+/** What marks a wrapped animal: holes through the paper, somebody looking out of them, and a rubber stamp. */
+export function alive(root, w, h, flat, pattern) {
+  const pale = pattern === 3;
+  const g = group(root), r = airR(w), holes = AIR.map(([x, y]) => { const p = punched(r); p.userData.at = [x * w * (flat ? 1 : 0.82), y * h * (flat ? 1 : 0.92)]; g.add(p); return p; });
+  const eyes = [0, 1].map((i) => { const e = group(holes[i * 2], 0, 0, 0.006); put(e, new THREE.CircleGeometry(r * 0.62, 18), new THREE.MeshBasicMaterial({ color: '#ffe9a8' })).castShadow = false; const p = put(e, new THREE.CircleGeometry(r * 0.3, 14), new THREE.MeshBasicMaterial({ color: '#160c07' }), [0, 0, 0.002]); p.castShadow = false; e.userData.p = p; return e; });
+  const sw = Math.min(0.42, w * 0.72), stamp = put(g, new THREE.PlaneGeometry(sw, sw * 0.6), new THREE.MeshStandardMaterial({ map: (stampMap[pale] ??= pale ? stampTex('#b3261d', '#fff1d4') : stampTex('#fff1d4', '#b3261d')), transparent: true, roughness: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); stamp.castShadow = false; stamp.renderOrder = 1; stamp.userData.at = [w * (flat ? 0.54 : 0.44), h * (flat ? 0.34 : 0.36)]; g.visible = false; return { g, holes, eyes, stamp };
+}
 /** An open cardboard box with a real inside. */
 function crate(root, w, h, d, o) {
   const g = group(root), m = cardMat(), t = 0.022, wall = (sx, sy, sz, p) => put(g, new THREE.BoxGeometry(sx, sy, sz), m, p);
   put(g, new THREE.BoxGeometry(w * 2, t, d * 2), m, [0, t / 2 + 0.006, 0]);
   const front = wall(w * 2, h, t, [0, h / 2 + 0.006, d - t / 2]); wall(w * 2, h, t, [0, h / 2 + 0.006, -d + t / 2]); wall(t, h, d * 2 - t * 2, [w - t / 2, h / 2 + 0.006, 0]); wall(t, h, d * 2 - t * 2, [-w + t / 2, h / 2 + 0.006, 0]);
-  if (o.vents) for (const x of [-0.5, -0.25, 0, 0.25, 0.5]) for (const s of [-1, 1]) put(g, geo.cyl(0.035, 0.035, 0.006, 10), 'black', [x * w * 1.4, h * 0.62, s * (d + 0.001)], [PI / 2, 0, 0]);
+  if (o.live) AIR.forEach(([x, y]) => { const p = punched(airR(w), '#d8b07c'); p.position.set(x * w, y * h, d + 0.003); g.add(p); });
   if (o.reinforced) for (const x of [-1, 1]) { for (const z of [-1, 1]) put(g, geo.box(0.09, h * 0.98, 0.09, 0.01), 'iron', [x * (w - 0.03), h / 2, z * (d - 0.03)]); put(g, geo.box(0.02, 0.07, d * 1.7, 0), 'iron', [x * (w + 0.004), h * 0.5, 0]); }
   if (o.padded) for (const x of [-1, 1]) { put(g, geo.box(0.07, h * 0.85, d * 1.7, 0.03), 'foam', [x * (w - 0.07), h * 0.46, 0]); put(g, geo.box(w * 1.6, h * 0.6, 0.06, 0.03), 'foam', [0, h * 0.4, x * (d - 0.07)]); }
-  const tag = put(g, new THREE.PlaneGeometry(0.36, 0.2), new THREE.MeshStandardMaterial({ map: canvasTexture(180, 100, (x) => { x.fillStyle = '#efe1c2'; x.fillRect(0, 0, 180, 100); x.fillStyle = '#a4342a'; x.font = '900 40px Georgia'; x.textAlign = 'center'; x.fillText('LIVE', 90, 46); x.font = '700 21px Georgia'; x.fillText(o.vents ? 'and damp' : o.padded ? 'and sharp' : 'and upset', 90, 78); }), roughness: 0.9 }), [w * 0.45, h * 0.4, d + 0.003]);
   // what comes through the front wall when the contents have had enough
   const claws = group(g, 0, 0, d + 0.004), hole = new THREE.Shape(); for (let i = 0; i < 14; i++) { const a = (i / 14) * 2 * PI, r = i % 2 ? 0.5 : 1; hole[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r * 0.13, Math.sin(a) * r * 0.1); }
   const dark = new THREE.MeshStandardMaterial({ color: '#2d1b10', roughness: 1 }), torn = new THREE.MeshStandardMaterial({ color: '#e3c08d', roughness: 1 });
-  const paws = [[-0.42, 0.55], [0.12, 0.72]].map(([x, y], i) => { const p = group(claws, x * w, y * h, 0); put(p, new THREE.ShapeGeometry(hole), torn, [0, 0, 0.002], [0, 0, i], 1.25); put(p, new THREE.ShapeGeometry(hole), dark, [0, 0, 0.004], [0, 0, i]); const arm = group(p); arm.userData.arm = true; const fur = o.fur || 'cream'; put(arm, geo.cyl(0.05, 0.06, 0.2, 7), fur, [0, 0, 0.05], [PI / 2, 0, 0]); put(arm, geo.ball(0.075, 1), 'cream', [0, 0, 0.17]); for (const q of [-1, 0, 1]) put(arm, geo.cone(0.012, 0.06, 4), 'white', [q * 0.035, -0.02, 0.25], [PI / 2 + 0.4, 0, 0]); shadows(arm); return p; });
-  shadows(g); claws.visible = false; tag.castShadow = false; return { g, front, claws, paws, h, inset: t };
+  const paws = [AIR[0], AIR[2]].map(([x, y], i) => { const p = group(claws, x * w, y * h, 0); put(p, new THREE.ShapeGeometry(hole), torn, [0, 0, 0.002], [0, 0, i], 1.25); put(p, new THREE.ShapeGeometry(hole), dark, [0, 0, 0.004], [0, 0, i]); const arm = group(p); arm.userData.arm = true; const fur = o.fur || 'cream'; put(arm, geo.cyl(0.05, 0.06, 0.2, 7), fur, [0, 0, 0.05], [PI / 2, 0, 0]); put(arm, geo.ball(0.075, 1), 'cream', [0, 0, 0.17]); for (const q of [-1, 0, 1]) put(arm, geo.cone(0.012, 0.06, 4), 'white', [q * 0.035, -0.02, 0.25], [PI / 2 + 0.4, 0, 0]); shadows(arm); return p; });
+  shadows(g); claws.visible = false; return { g, front, claws, paws, h, inset: t };
 }
 /** Jagged hole with the culprit's spikes sticking through, for paper that has met a cactus. */
 export function tear(parent) {
