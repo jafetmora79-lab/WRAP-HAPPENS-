@@ -4,13 +4,14 @@ import * as THREE from 'three';
 import { group, blob } from './kit.js';
 import { bowModel } from './props.js';
 import { buildParcel, spot, strip, tear } from './parcel.js';
+import { Boxed, paperDamage, printAt } from './damage.js';
 import { Dispenser } from './dispenser.js';
 import { STATIONS, SLIDE } from '../config/layout.js';
 import { SACK } from './scenery.js';
 import { isCard } from '../config/handling.js';
 import { clamp, lerp, smooth, easeOutBack, damp } from '../core/util.js';
 
-const A = new THREE.Vector3(), FUR = { cat: '#d9772e', goose: 'white', frog: '#6da83c', raccoon: '#5b5c60', hedgehog: '#7d3026', crab: '#c4452c' }, RAY = new THREE.Raycaster(), OUT = new THREE.Vector3(0, 0, 1);
+const A = new THREE.Vector3(), RAY = new THREE.Raycaster(), OUT = new THREE.Vector3(0, 0, 1);
 const airEye = 0.05, M4 = new THREE.Matrix4();
 const arrow = (parent) => {
   const o = group(parent), m = new THREE.MeshBasicMaterial({ color: '#e39a17', transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }), s = new THREE.Shape([[-0.13, 0.026], [0.02, 0.026], [0.02, 0.075], [0.13, 0], [0.02, -0.075], [0.02, -0.026], [-0.13, -0.026]].map(([x, y]) => new THREE.Vector2(x, y)));
@@ -22,19 +23,19 @@ export class StationView {
     this.i = i; this.root = group(scene, STATIONS[i].x, 0.03, STATIONS[i].z); this.pkg = group(this.root); this.blob = blob(this.root, 0.8, 0.5); this.t = i * 3; this.rolls = new Dispenser(this.root); this.reset();
     this.dim = { w: 0.9, h: 0.8, d: 0.8 };
   }
-  reset() { this.parcel = null; this.open = 0; this.fresh = {}; this.wrapped = false; this.drag = null; this.hold = { side: null, both: null, t: 0, tape: 0, u: 0.5, from: 0, ribbon: 0 }; this.strips = []; this.spot = null; this.yaw = 0; this.goal = 0; this.sheetT = 0; this.shake = 0; this.pop = 0; this.shiver = 0; this.tears = {}; this.cover = 0; this.lid = 0; this.hover = null; this.back = null; this.clawT = 0; this.rise = 0; this.liveT = 0; }
+  reset() { this.parcel = null; this.open = 0; this.fresh = {}; this.wrapped = false; this.drag = null; this.hold = { side: null, both: null, t: 0, tape: 0, u: 0.5, from: 0, ribbon: 0 }; this.strips = []; this.spot = null; this.yaw = 0; this.goal = 0; this.sheetT = 0; this.shake = 0; this.pop = 0; this.shiver = 0; this.tears = {}; this.cover = 0; this.lid = 0; this.hover = null; this.back = null; this.rage = null; this.gape = 0; this.rise = 0; this.liveT = 0; }
   /** Called when a present lands: the paper is cut to the present itself, with everything it is wearing. `pts`: its skin, in this station's space. */
   begin(g, st, pts) {
-    this.release()?.removeFromParent(); const h = { ...g.h, fur: FUR[g.id] };
+    this.release()?.removeFromParent(); const h = g.h;
     this.g = g; const p = this.parcel = buildParcel(this.pkg, h, g.scale, st.pattern, { giant: Math.max(0, g.plan.find((q) => q.name === 'tape')?.tapes - 1 || 0), pts }); this.dim = p.dim; this.pattern = st.pattern; this.pts = pts;
-    p.bow = bowModel(st.pattern, 1.05); p.bowK = p.wrap === 'roll' ? 0.62 : p.crate || p.back ? 1 : 0.85; p.bow.position.copy(p.bowAt); p.bow.rotation.x = p.bowTilt || 0; p.bow.visible = false; p.root.add(p.bow); this.blob.scale.setScalar(Math.max(this.dim.w, this.dim.d) * 1.5);
+    p.bow = bowModel(st.pattern, 1.05); p.bowK = p.wrap === 'roll' ? 0.62 : p.crate || p.back ? 1 : 0.85; p.bow.position.copy(p.bowAt); p.bow.rotation.x = p.bowTilt || 0; p.bow.visible = false; p.root.add(p.bow); if (p.crate) { this.rage = new Boxed(p.crate, g.id, g.uid % 2 ? 1 : -1, (n, k) => this.bite?.(n, k)); this.pkg.userData.dispose = () => p.crate.dispose(); } this.blob.scale.setScalar(Math.max(this.dim.w, this.dim.d) * 1.5);
   }
   /** Detaches the finished parcel so it can fly off while the station is already free. */
   release() { this.sign(9); const p = this.pkg; this.pkg = group(this.root); const had = this.parcel; this.reset(); if (!had) { p.removeFromParent(); return null; } return p; }
   /** Where the present stands in its paper. Only an animal ducking under the lid of its box ever changes shape. */
   fit(size) {
     const p = this.parcel; if (!p) return null; const O = [1, 1, 1];
-    if (p.crate) { const [w, h, d] = this.g.h.fit.map((v) => v * this.g.scale), m = 1.72, q = Math.min(1, (w * m) / size.x, (d * m) / size.z); return { scale: [q, lerp(q, Math.min(q, (h * (this.g.h.padded ? 0.6 : this.g.h.regions ? 0.68 : 0.92)) / size.y), clamp(this.lid * 2.4, 0, 1)), q], y: 0.06 + this.rise, lie: false }; }
+    if (p.crate) { const [w, h, d] = this.g.h.fit.map((v) => v * this.g.scale), m = 1.72, q = Math.min(1, (w * m) / size.x, (d * m) / size.z); return { scale: [q, lerp(q, Math.min(q, (h * (this.g.h.padded ? 0.6 : this.g.h.regions ? 0.68 : 0.92)) / size.y), clamp(this.lid * 2.4, 0, 1)), q * lerp(1, 0.8, Math.max(this.lid, this.rage?.calm || 0))], y: 0.06 + this.rise, z: -0.16 * d * Math.max(this.lid, this.rage?.calm || 0), still: this.lid > 0.25 || this.rage?.calm > 0.05, lie: false }; }
     const c = p.at, turn = p.wrap === 'roll' ? (p.panels.O.t || 0) * p.turns * Math.PI * 2 : 0; if (p.wrap !== 'roll') return { scale: O, x: -c.x, y: 0.014 - Math.min(0, c.lo[1]), z: -c.z, lie: false };
     const cy = c.lo[1] + c.h / 2, k = Math.cos(turn), n = Math.sin(turn); return { scale: O, x: -c.x, y: 0.006 + p.rad - (cy * k - c.z * n), z: -(cy * n + c.z * k), lie: true, spin: turn };
   }
@@ -111,20 +112,21 @@ export class StationView {
       const live = h.side === id || h.both === id ? h.t : 0; let t = f.on ? (h.side === id ? h.t : f.t) : Math.max(f.t, live); if (st.torn[id] && !live) t = Math.min(t, 0.62); T[id] = t;
       if (isCard(id)) { lid += t; cards++; } if (!f.on || f.t < 0.97) all = 0;
     }
-    this.lid = cards ? smooth(lid / cards) : 0; 
+    const mood = this.rage?.update(dt, clamp(st.rage, 0, 1), on && !g.secured && !g.contained, this.lid); this.lid = cards ? smooth(lid / cards) * (1 - (mood?.lid || 0)) : 0;
     if (!papered) all = 0; if (all && !this.wrapped) { this.wrapped = true; this.pop = 1; this.liveT = 0; } if (!all) this.wrapped = false;
     const sheet = p.sheet, boxed = (!p.crate || g.contained) && !!papered, hot = h.side || this.hover; if (sheet.top !== undefined && st.top && sheet.ids.includes(h.side && sheet.ids.indexOf(h.side) < 2 ? h.side : st.top)) sheet.top = h.side && sheet.ids.indexOf(h.side) < 2 ? h.side : st.top;
     // the cut sheet swings round and slides in under the present
     this.sheetT = clamp(this.sheetT + (boxed && on ? dt / 0.36 : -dt * 9), 0, 1); const come = 0.3 + 0.7 * easeOutBack(this.sheetT, 0.7); sheet.root.visible = this.sheetT > 0.01 && on; sheet.root.rotation.y = (1 - smooth(this.sheetT)) * 1.3;
+    const gape = this.gape = mood ? Math.max(mood.lid, smooth((this.rise / this.dim.h) * 3.6), (this.gape || 0) - dt * 2.6) * this.rage.calm : 0;      // never shuts faster than a head can duck
     for (const [id, q] of Object.entries(p.panels)) {
       this.fresh[id] = isCard(id) ? clamp((this.fresh[id] || 0) + dt / 0.3, 0, 1) : this.sheetT; const wob = this.t * 2 + id.charCodeAt(id.length - 1), flap = T[id] < 0.9 ? wind * 0.5 * Math.sin(this.t * 24 + id.length) : 0;
-      if (isCard(id)) { q.pivot.visible = on; q.shape(T[id], 1, wob, flap); } else { q.root.visible = sheet.root.visible; if (sheet.root.visible) q.shape(T[id], come, wob, flap); }
+      if (isCard(id)) { q.pivot.visible = on; q.shape(T[id], 1, wob, flap + gape * T[id] * 2.05); } else { q.root.visible = sheet.root.visible; if (sheet.root.visible) q.shape(T[id], come, wob, flap); }
       const can = open.includes(id) && !st.torn[id] && on && st.block <= 0, m = q.edge.material, goal = !can ? 0 : hot === id ? 0.95 : h.side || this.hover ? 0.12 : 0.28 + 0.24 * Math.sin(this.t * 4.5) * hint; m.opacity = damp(m.opacity, goal, 16, dt); q.edge.visible = m.opacity > 0.02; m.color.set(hot === id ? '#fff0b8' : '#ffb03a');
     }
     if (sheet.root.visible) sheet.flush();
     this.point(dt, open.find((id) => !st.torn[id]), sheet.soft && on && papered && this.sheetT >= 1 && !h.side && st.block <= 0 && !held);
-    for (const [id, q] of Object.entries(p.panels)) if (!isCard(id)) { const torn = st.torn[id]; if (torn && !this.tears[id]) this.tears[id] = tear(p.root); const o = this.tears[id]; if (!o) continue; o.visible = !!torn; if (torn) { const [i, j] = q.spot; q.point(i, j, T[id], o.position); const u = q.point(i > 1 ? i - 1 : i + 1, j, T[id], new THREE.Vector3()).sub(o.position), nn = q.point(i, j > 1 ? j - 1 : j + 1, T[id], new THREE.Vector3()).sub(o.position).cross(u).normalize(), away = o.position.clone().sub(A.set(0, this.dim.h * 0.45, 0)); if (nn.dot(away) < 0) nn.negate(); o.quaternion.setFromUnitVectors(OUT, nn); o.position.addScaledVector(nn, 0.03); sheet.dirty = true; } }
-    this.sign(this.liveT + dt);
+    for (const [id, q] of Object.entries(p.panels)) if (!isCard(id)) { const torn = st.torn[id]; if (torn && !this.tears[id]) this.tears[id] = tear(p.root); const o = this.tears[id]; if (!o) continue; o.visible = !!torn; const D = paperDamage(p, this.pattern); if (!torn && o.cut) { D.cuts.splice(D.cuts.indexOf(o.cut), 1); o.cut = null; for (const f of o.userData.flaps) f.userData.open = 0; } if (torn && !o.cut) { q.point(...q.spot, T[id], A); const s = printAt(sheet, A.x, A.y, A.z); D.u.cutEdge.value = 0.02 * s.grain; o.cut = D.cut(s.at, s.at.clone(), 0.034 * s.grain); o.grain = s.grain; } if (o.cut) { o.cut.r = damp(o.cut.r, 0.1 * o.grain, 3, dt); o.userData.flaps.forEach((f) => f.userData.step(dt, false)); } if (torn) { const [i, j] = q.spot; q.point(i, j, T[id], o.position); const u = q.point(i > 1 ? i - 1 : i + 1, j, T[id], new THREE.Vector3()).sub(o.position), nn = q.point(i, j > 1 ? j - 1 : j + 1, T[id], new THREE.Vector3()).sub(o.position).cross(u).normalize(), away = o.position.clone().sub(A.set(0, this.dim.h * 0.45, 0)); if (nn.dot(away) < 0) nn.negate(); o.quaternion.setFromUnitVectors(OUT, nn); o.position.addScaledVector(nn, 0.008); sheet.dirty = true; } }
+    p.damage?.update(dt); this.sign(this.liveT + dt);
     // tape: short strips already down, and the one being pulled over its edge
     const k = st.taping ? Math.max(st.tapeT, h.tape) : h.tape, live = stage === 'tape' || st.taping, want = st.tapes + (live && k > 0.01 ? 1 : 0);
     for (let i = 0; i < Math.max(want, this.strips.length); i++) { const u = i === st.tapes && h.tape > 0 ? h.u : this.strips[i]?.u ?? 0.5; if (i >= want) { if (this.strips[i]) { this.strips[i].b.m.removeFromParent(); this.strips[i].b.m.geometry.dispose(); } this.strips[i] = null; continue; } if (!this.strips[i] || this.strips[i].u !== u) { if (this.strips[i]) { this.strips[i].b.m.removeFromParent(); this.strips[i].b.m.geometry.dispose(); } this.strips[i] = { u, b: strip(p.root, p.seams[Math.min(i, p.seams.length - 1)], u), back: i === st.tapes && !!h.from }; } this.strips[i].b.grow(i < st.tapes ? 1 : Math.min(1, k), this.strips[i].back); } this.strips.length = want;
@@ -136,11 +138,10 @@ export class StationView {
     this.goal = p.back && (open.includes(p.back) || (stage === 'tape' && st.flaps[p.back]?.on)) && !st.torn[p.back] ? Math.PI : 0; this.yaw = damp(this.yaw, this.goal, 11, dt); if (Math.abs(this.yaw - this.goal) < 0.01) this.yaw = this.goal;
     this.pop = Math.max(0, this.pop - dt * 3.2); this.shiver -= dt; if (this.shiver < -2.4 - (g.uid % 5) * 0.4) this.shiver = 0.45; this.shake = Math.max(0, this.shake - dt * 1.7);
     // the box and its contents disagree: it climbs up to look over the edge, higher the angrier it gets
-    const climb = p.crate && !g.contained ? (1 - this.lid) * (g.secured ? 0.1 : 0.12 + clamp(st.rage, 0, 1) * 0.26 + Math.max(0, Math.sin(this.t * 7)) * 0.07 * st.rage) * this.dim.h : 0; this.rise = damp(this.rise, climb, 12, dt);
-    if (p.crate) { const mad = !g.secured && !g.contained ? clamp((st.rage - 0.5) / 0.08, 0, 1) : 0, c = p.crate; this.clawT = damp(this.clawT, mad, 14, dt); c.claws.visible = this.clawT > 0.03; if (c.claws.visible) c.paws.forEach((o, i) => { o.scale.setScalar(Math.max(0.01, this.clawT * 1.7)); const arm = o.children.find((m) => m.userData.arm); arm.position.z = -0.12 + Math.abs(Math.sin(this.t * 11 + i * 1.7)) * 0.16; arm.rotation.z = Math.sin(this.t * 13 + i) * 0.5; }); if (!g.secured && !g.contained) this.shake = Math.max(this.shake, st.rage * 0.5); }
-    const q = Math.sin(this.pop * Math.PI) * 0.07, murmur = this.wrapped && this.shiver > 0 && !this.drag ? Math.sin(this.t * 38) * 0.02 : 0, r = Math.sin(this.t * 47) * 0.045 * this.shake + murmur + (st.block > 0 ? Math.sin(this.t * 60) * 0.04 * st.block : 0);
-    this.pkg.scale.set(1 + q, 1 - q * 1.2, 1 + q); this.pkg.rotation.y = this.yaw + r; const goal = this.drag || { x: 0, z: 0, y: 0 }, P = this.pkg.position, sp = this.drag ? 30 : 11; const ox = P.x, oz = P.z;
-    P.x = damp(P.x, goal.x, sp, dt); P.z = damp(P.z, goal.z, sp, dt); P.y = damp(P.y, goal.y + Math.abs(r) * 0.4, 16, dt); this.pkg.rotation.z = damp(this.pkg.rotation.z, clamp((ox - P.x) * 5, -0.4, 0.4), 10, dt) + murmur * 0.5; this.pkg.rotation.x = damp(this.pkg.rotation.x, clamp((P.z - oz) * 5, -0.4, 0.4), 10, dt);
+    const climb = p.crate && !g.contained ? (1 - this.lid) * (g.secured ? 0.1 : 0.12 + (mood?.up || 0)) * this.dim.h : 0; this.rise = damp(this.rise, climb, mood ? 26 : 12, dt);
+    const q = Math.sin(this.pop * Math.PI) * 0.07, murmur = this.wrapped && this.shiver > 0 && !this.drag ? Math.sin(this.t * 38) * 0.02 : 0, r = Math.sin(this.t * 47) * 0.045 * this.shake + murmur + (mood ? Math.sin(this.t * 31) * 0.02 * clamp(st.rage, 0, 1) * (g.secured ? 0 : 1) : 0) + (st.block > 0 ? Math.sin(this.t * 60) * 0.04 * st.block : 0);
+    const sq = mood?.squash || 0, puff = !p.crate && !g.secured && !this.drag ? clamp(g.pose.inflate, 0, 1) * 0.3 : 0; this.pkg.scale.set(1 + q + sq * 0.6 + puff, 1 - q * 1.2 - sq + puff, 1 + q + sq * 0.6 + puff); this.pkg.rotation.y = this.yaw + r; const goal = this.drag || { x: 0, z: 0, y: 0 }, P = this.pkg.position, sp = this.drag ? 30 : 11; const ox = P.x, oz = P.z;
+    P.x = damp(P.x, goal.x, sp, dt); P.z = damp(P.z, goal.z, sp, dt); P.y = damp(P.y, goal.y + Math.abs(r) * 0.4 + (mood?.y || 0), mood?.y ? 40 : 16, dt); P.x += (mood?.shift || 0) * 0.3; this.pkg.rotation.z = damp(this.pkg.rotation.z, clamp((ox - P.x) * 5, -0.4, 0.4), 10, dt) + murmur * 0.5; if (mood) this.pkg.rotation.z = lerp(this.pkg.rotation.z, mood.roll, Math.min(1, dt * 24) * (g.secured ? 0 : 1)); this.pkg.rotation.x = damp(this.pkg.rotation.x, clamp((P.z - oz) * 5, -0.4, 0.4), 10, dt);
     this.vel = { x: (P.x - ox) / Math.max(dt, 1e-3), z: (P.z - oz) / Math.max(dt, 1e-3) }; this.blob.position.set(P.x, 0.004, P.z); this.blob.material.opacity = 0.5 - clamp(P.y, 0, 0.6) * 0.4; st.carried = !!this.drag;
   }
 }
@@ -154,7 +155,7 @@ export class Flight {
     const s = this.t - this.air, u = 0.08 + 0.7 * s + 1.5 * s * s, land = s < 0.14 ? 1 - Math.sin((s / 0.14) * Math.PI) * 0.12 : 1;
     if (u < 1) { const q = SLIDE.at(u); p.scale.set(1 / Math.sqrt(land), land, 1 / Math.sqrt(land)); p.position.set(q.x, q.y, q.z); p.rotation.set(0, 0.1 + SLIDE.yaw(u) * 0.9, -0.08); this.off = this.t; return false; }
     const k = (this.t - this.off) / 0.38, e = SLIDE.at(1), w = clamp(k, 0, 1); p.position.set(lerp(e.x, SACK.x, w), e.y + Math.sin(w * Math.PI * 0.62) * 0.34 - w * w * 1.35, lerp(e.z, SACK.z, w)); p.rotation.x = -w * 1.1; p.scale.setScalar(lerp(1, 0.55, w));
-    if (k >= 1) { p.removeFromParent(); this.done?.(); return true; }
+    if (k >= 1) { p.removeFromParent(); p.userData.dispose?.(); this.done?.(); return true; }
     return false;
   }
 }

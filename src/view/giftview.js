@@ -118,9 +118,9 @@ export class GiftView {
     }
     if (held && !frozen) { rx += clamp(dz / Math.max(dt, 1e-3), -5, 5) * -0.05; rz += clamp(dx / Math.max(dt, 1e-3), -5, 5) * -0.05; if (loose && g.def.family !== 'destructive') rz += Math.sin(t * 22) * (0.05 + p.alert * 0.12); }
     if (!frozen) this.model.mixer?.update(dt);
-    if (rig && !frozen) { rig.update(dt, { anim: held && loose ? 'struggle' : this.eating && g.anim !== 'walk' ? 'eat' : g.anim, t, v: this.v, gait: this.v * (GAIT[id] || 8), alert: p.alert, spikes: p.spikes, open: p.open, y: g.y }, !!this.model.mixer); }
+    if (rig && !frozen) { rig.update(dt, { anim: held && loose ? 'struggle' : this.eating && g.anim !== 'walk' ? 'eat' : fit?.still && loose ? 'idle' : g.anim, t, v: this.v, gait: this.v * (GAIT[id] || 8), alert: p.alert, spikes: p.spikes, open: p.open, y: g.y }, !!this.model.mixer); }
     
-    this.model.over = !!this.over; this.model.anim?.({ ...p, alert: frozen ? 0 : p.alert }, frozen ? 0 : t, frozen ? 0 : dt, g);
+    this.model.over = !!this.over; this.sprung = Math.max(0, (this.sprung || 0) - dt); this.model.anim?.({ ...p, open: Math.max(p.open, Math.min(1, this.sprung * 5)), alert: frozen ? 0 : p.alert }, frozen ? 0 : t, frozen ? 0 : dt, g);
     // settling into paper or a box: squeezed to its walls, and the umbrella lies down
     const F = p.fall, grow = 1 + p.inflate, sc = this.base * grow, z = this.fitted, goal = fit?.scale || [1, 1, 1], lie = fit?.lie ? 1 : 0; for (let i = 0; i < 3; i++) z[i] = damp(z[i], goal[i], 18, dt); this.lie = damp(this.lie, lie, 12, dt); this.fy = damp(this.fy, fit?.y || 0, fit?.spin ? 60 : 18, dt); this.fx = damp(this.fx || 0, fit?.x || 0, 18, dt); this.fz = damp(this.fz || 0, fit?.z || 0, fit?.spin ? 60 : 18, dt); if (rig?.drop) py += rig.drop * this.model.root.scale.y * sc;
     pv.position.set((this.lie * this.size.y * z[1]) / 2, py + this.fy, this.fz); pv.position.x += this.fx; pv.rotation.set(rx + (fit?.spin || 0), 0, rz + (this.lie * Math.PI) / 2); if (F > 0.001) { const L = this.size.y * z[1]; pv.position.y += F * this.size.z * z[2] * 0.5 + Math.sin(F * Math.PI) * 0.06; pv.position.z -= F * L * 0.5; pv.rotation.x += F * Math.PI * 0.5; } pv.scale.set(sx * z[0], sy * z[1], sx * z[2]); b.scale.setScalar(sc);

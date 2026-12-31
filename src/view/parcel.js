@@ -2,12 +2,13 @@
 // (sheet.js), cut to the outline of the present that is really lying there: nothing gets squeezed to fit its paper.
 import * as THREE from 'three';
 import { geo, put, group, ribbonMat, shadows, canvasTexture } from './kit.js';
+import { Damage, boxTape, flap } from './damage.js';
 import { Boxed, Gather, Pouch, Rolled } from './sheet.js';
 import { clamp, lerp, smooth } from '../core/util.js';
 
 const PI = Math.PI, HALF = PI / 2, AIRY = 1.03;           // how much room the paper leaves round the present
 const edgeMat = () => new THREE.MeshBasicMaterial({ color: '#ffb03a', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-const cardMat = () => (cardMat.m ??= new THREE.MeshStandardMaterial({ map: canvasTexture(256, 256, (x) => { x.fillStyle = '#bd8a54'; x.fillRect(0, 0, 256, 256); for (let i = 0; i < 64; i++) { x.fillStyle = i % 2 ? '#c4925b' : '#b4814c'; x.globalAlpha = 0.5; x.fillRect(0, i * 4, 256, 2); } for (let i = 0; i < 90; i++) { x.globalAlpha = 0.18; x.fillStyle = '#8c6238'; x.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 14, 1.5); } }), roughness: 0.95 }));
+export const cardMat = () => (cardMat.m ??= new THREE.MeshStandardMaterial({ map: canvasTexture(256, 256, (x) => { x.fillStyle = '#bd8a54'; x.fillRect(0, 0, 256, 256); for (let i = 0; i < 64; i++) { x.fillStyle = i % 2 ? '#c4925b' : '#b4814c'; x.globalAlpha = 0.5; x.fillRect(0, i * 4, 256, 2); } for (let i = 0; i < 90; i++) { x.globalAlpha = 0.18; x.fillStyle = '#8c6238'; x.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 14, 1.5); } }), roughness: 0.95 }));
 
 const cardRim = () => (cardRim.m ??= new THREE.MeshStandardMaterial({ color: '#8f6238', roughness: 1 }));
 
@@ -130,24 +131,15 @@ export function alive(root, w, h, flat, pattern) {
   const eyes = [0, 1].map((i) => { const e = group(holes[i * 2], 0, 0, 0.006); put(e, new THREE.CircleGeometry(r * 0.62, 18), new THREE.MeshBasicMaterial({ color: '#ffe9a8' })).castShadow = false; const p = put(e, new THREE.CircleGeometry(r * 0.3, 14), new THREE.MeshBasicMaterial({ color: '#160c07' }), [0, 0, 0.002]); p.castShadow = false; e.userData.p = p; return e; });
   const sw = Math.min(0.42, w * 0.72), stamp = put(g, new THREE.PlaneGeometry(sw, sw * 0.6), new THREE.MeshStandardMaterial({ map: (stampMap[pale] ??= pale ? stampTex('#b3261d', '#fff1d4') : stampTex('#fff1d4', '#b3261d')), transparent: true, roughness: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); stamp.castShadow = false; stamp.renderOrder = 1; stamp.userData.at = [w * (flat ? 0.54 : 0.44), h * (flat ? 0.34 : 0.36)]; g.visible = false; return { g, holes, eyes, stamp };
 }
-/** An open cardboard box with a real inside. */
+/** An open cardboard box with a real inside. Each wall stands on its own hinge, and the front one can be scratched, bitten and torn. */
 function crate(root, w, h, d, o) {
-  const g = group(root), m = cardMat(), rim = cardRim(), t = 0.03, wall = (sx, sy, sz, p) => put(g, new THREE.BoxGeometry(sx, sy, sz), [m, m, rim, m, m, m], p);
-  put(g, new THREE.BoxGeometry(w * 2, t, d * 2), m, [0, t / 2 + 0.006, 0]);
-  const front = wall(w * 2, h, t, [0, h / 2 + 0.006, d - t / 2]); wall(w * 2, h, t, [0, h / 2 + 0.006, -d + t / 2]); wall(t, h, d * 2 - t * 2, [w - t / 2, h / 2 + 0.006, 0]); wall(t, h, d * 2 - t * 2, [-w + t / 2, h / 2 + 0.006, 0]);
-  if (o.live) AIR.forEach(([x, y]) => { const p = punched(airR(w), '#d8b07c'); p.position.set(x * w, y * h, d + 0.003); g.add(p); });
-  if (o.reinforced) for (const x of [-1, 1]) { for (const z of [-1, 1]) put(g, geo.box(0.09, h * 0.98, 0.09, 0.01), 'iron', [x * (w - 0.03), h / 2, z * (d - 0.03)]); put(g, geo.box(0.02, 0.07, d * 1.7, 0), 'iron', [x * (w + 0.004), h * 0.5, 0]); }
-  if (o.padded) for (const x of [-1, 1]) { put(g, geo.box(0.07, h * 0.85, d * 1.7, 0.03), 'foam', [x * (w - 0.07), h * 0.46, 0]); put(g, geo.box(w * 1.6, h * 0.6, 0.06, 0.03), 'foam', [0, h * 0.4, x * (d - 0.07)]); }
-  // what comes through the front wall when the contents have had enough
-  const claws = group(g, 0, 0, d + 0.004), hole = new THREE.Shape(); for (let i = 0; i < 14; i++) { const a = (i / 14) * 2 * PI, r = i % 2 ? 0.5 : 1; hole[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r * 0.13, Math.sin(a) * r * 0.1); }
-  const dark = new THREE.MeshStandardMaterial({ color: '#2d1b10', roughness: 1 }), torn = new THREE.MeshStandardMaterial({ color: '#e3c08d', roughness: 1 });
-  const paws = [AIR[0], AIR[2]].map(([x, y], i) => { const p = group(claws, x * w, y * h, 0); put(p, new THREE.ShapeGeometry(hole), torn, [0, 0, 0.002], [0, 0, i], 1.25); put(p, new THREE.ShapeGeometry(hole), dark, [0, 0, 0.004], [0, 0, i]); const arm = group(p); arm.userData.arm = true; const fur = o.fur || 'cream'; put(arm, geo.cyl(0.05, 0.06, 0.2, 7), fur, [0, 0, 0.05], [PI / 2, 0, 0]); put(arm, geo.ball(0.075, 1), 'cream', [0, 0, 0.17]); for (const q of [-1, 0, 1]) put(arm, geo.cone(0.012, 0.06, 4), 'white', [q * 0.035, -0.02, 0.25], [PI / 2 + 0.4, 0, 0]); shadows(arm); return p; });
-  shadows(g); claws.visible = false; return { g, front, claws, paws, h, inset: t };
+  const g = group(root), m = cardMat(), rim = cardRim(), t = 0.03, damage = new Damage('#e6c795', 0.02), hurt = damage.material(m, true), inner = m.clone(), tone = m.color.clone(), walls = { front: group(g, 0, 0.006, d), back: group(g, 0, 0.006, -d), left: group(g, -w, 0.006, 0), right: group(g, w, 0.006, 0) };
+  put(g, new THREE.BoxGeometry(w * 2, t, d * 2), [m, m, inner, m, m, m], [0, t / 2 + 0.006, 0]);
+  const front = put(walls.front, new THREE.BoxGeometry(w * 2, h, t, 20, 16, 1).translate(0, h / 2, -t / 2), [m, m, rim, m, hurt, hurt]); put(walls.back, new THREE.BoxGeometry(w * 2, h, t).translate(0, h / 2, t / 2), [m, m, rim, m, inner, m]); for (const q of [-1, 1]) put(q < 0 ? walls.left : walls.right, new THREE.BoxGeometry(t, h, d * 2 - t * 2).translate((-q * t) / 2, h / 2, 0), q < 0 ? [inner, m, rim, m, m, m] : [m, inner, rim, m, m, m]);
+  if (o.live) AIR.forEach(([x, y]) => { const p = punched(airR(w), '#d8b07c'); p.position.set(x * w, y * h, 0.003); walls.front.add(p); });
+  if (o.reinforced) for (const x of [-1, 1]) { const side = x < 0 ? walls.left : walls.right; for (const z of [-1, 1]) put(side, geo.box(0.09, h * 0.98, 0.09, 0.01), 'iron', [-x * 0.03, h / 2, z * (d - 0.03)]); put(side, geo.box(0.02, 0.07, d * 1.7, 0), 'iron', [x * 0.004, h * 0.5, 0]); }
+  if (o.padded) for (const x of [-1, 1]) { put(x < 0 ? walls.left : walls.right, geo.box(0.07, h * 0.85, d * 1.7, 0.03), 'foam', [-x * 0.07, h * 0.46, 0]); if (x < 0) put(walls.back, geo.box(w * 1.6, h * 0.6, 0.06, 0.03), 'foam', [0, h * 0.4, 0.07]); }
+  shadows(g); return { g, front: walls.front, wall: front, walls, w, h, damage, light: (shut) => inner.color.copy(tone).multiplyScalar(1 - 0.72 * shut), dispose: () => { damage.dispose(); inner.dispose(); }, tape: o.reinforced ? boxTape(walls.front, h, w * 0.36, 0.006) : null };
 }
-/** Jagged hole with the culprit's spikes sticking through, for paper that has met a cactus. */
-export function tear(parent) {
-  const g = group(parent), s = new THREE.Shape(); for (let i = 0; i < 18; i++) { const a = (i / 18) * 2 * PI, r = (i % 2 ? 0.45 : 1) * 0.15; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r * 0.8); }
-  put(g, new THREE.ShapeGeometry(s), new THREE.MeshStandardMaterial({ color: '#fbf3df', roughness: 1, side: THREE.DoubleSide }), [0, 0, 0.012], [0, 0, 0], 1.3); put(g, new THREE.ShapeGeometry(s), new THREE.MeshStandardMaterial({ color: '#3a2416', roughness: 1, side: THREE.DoubleSide }), [0, 0, 0.016]);
-  for (let i = 0; i < 5; i++) put(g, geo.cone(0.014, 0.15, 4), 'cream', [Math.cos(i * 2.4) * 0.06, Math.sin(i * 2.4) * 0.05, 0.06], [PI / 2 + Math.cos(i) * 0.3, 0, Math.sin(i) * 0.3]);
-  return g;
-}
+/** Where paper has met a cactus: torn tongues standing up round a hole that is really there. */
+export function tear(parent) { const g = group(parent); g.userData.flaps = [0, 1, 2, 3, 4].map((i) => { const a = i * 1.257 + 0.3, f = flap(g, Math.cos(a) * 0.085, Math.sin(a) * 0.075, 0.004, a + PI, 0.09, 0.1, '#f7ecd6', i); f.userData.want = 1.5 + (i % 3) * 0.35; return f; }); return g; }

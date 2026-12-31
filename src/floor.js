@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { GiftView, makeModel } from './view/giftview.js';
 import { StationView, Flight } from './view/stationview.js';
 import { TOOL_MODEL, toolBin, tapeRoll, tapeStand, bowModel, mat_, Machines, spool } from './view/props.js';
+import { Scraps, Wreck, through, paperPieces, cardPieces, rehearse } from './view/damage.js';
+import { cardMat } from './view/parcel.js';
 import { Particles } from './view/fx.js';
 import { group, shadows, geo, put, canvasTexture } from './view/kit.js';
 import { onModel } from './view/assets.js';
@@ -18,13 +20,14 @@ const V = new THREE.Vector3(), CONFETTI = ['#c23a30', '#3f7a4c', '#f1e3c6', '#e0
 export class Floor {
   constructor(stage, workshop, audio, snap) {
     Object.assign(this, { stage, workshop, audio, snap }); this.scene = stage.scene; this.views = new Map(); this.flights = []; this.days = 0; this.quiet = false; this.known = () => 9;
-    const root = this.root = group(this.scene); this.mat0 = mat_(root, 0); this.machines = new Machines(root); this.fx = new Particles(root);
+    const root = this.root = group(this.scene); this.mat0 = mat_(root, 0); this.machines = new Machines(root); this.fx = new Particles(root); this.scraps = new Scraps(root); this.wrecks = []; rehearse(root, cardMat());
     this.tools = {};
     for (const id of Object.keys(TOOLS)) { const bin = group(root, TOOL_X[id], 0.1, TOOL_Z - 0.14); const box = toolBin(); bin.add(box); const m = shadows(TOOL_MODEL[id]()); m.position.set(0, 0.06, 0); bin.add(m); this.tools[id] = { id, bin, model: m, lift: 0, pulse: 0 }; }
     const ts = tapeStand(); ts.position.set(TAPE_HOME.x, 0, TAPE_HOME.z); root.add(ts); this.roll = shadows(tapeRoll()); this.roll.position.set(TAPE_HOME.x, 0.04, TAPE_HOME.z); root.add(this.roll);
     const bh = group(root, BOW_HOME.x, 0, BOW_HOME.z); bh.add(toolBin()); this.bows = [0, 1, 3].map((p, i) => { const b = bowModel(p, 0.72); b.position.set((i - 1) * 0.15, 0.09 + (i === 1 ? 0.1 : 0), (i % 2) * 0.08); b.rotation.y = i; bh.add(b); return b; }); this.bowBin = bh;
     this.spool = group(root, RIBBON_HOME.x, 0, RIBBON_HOME.z); this.spool.add(shadows(spool(0, true)));
     this.stations = [0, 1].map((i) => new StationView(root, i)); for (const s of this.stations) s.cue = (k, o) => { this.sound(k === 'stamp' ? 'stamp' : 'punch'); if (k === 'stamp') this.stage.shake = Math.max(this.stage.shake, 0.14); else { o.getWorldPosition(V); this.fx.burst(V.x, V.y, V.z + 0.05, ['#efe3c8', PAPERS[s.pattern ?? 0].base], 4, { size: 0.035, up: 1, speed: 1 }); } };
+    for (const s of this.stations) s.bite = (n) => this.bitten(s, n);
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffdf94', transparent: true, opacity: 0, depthWrite: false, toneMapped: false })); this.ring.renderOrder = 2; root.add(this.ring);
     this.hand = group(root); this.hand.visible = false; this.ptr = new THREE.Vector3(0, 0.6, 1);
     this.bubbles = new Map();
@@ -35,7 +38,7 @@ export class Floor {
     this.stop(); this.shift = shift; this.quiet = quiet; this.off = shift.on('*', (t, d) => this.event(t, d));
     this.workshop.crew.start(shift); this.machines.sync(shift.up); this.showTools(shift); for (const g of shift.gifts) this.add(g); this.setHand(null);
   }
-  stop() { this.off?.(); for (const v of this.views.values()) v.dispose(); this.views.clear(); this.flights.forEach((f) => f.pkg.removeFromParent()); this.flights = []; for (const b of this.bubbles.values()) b.removeFromParent(); this.bubbles.clear(); for (const s of this.stations) { s.release()?.removeFromParent(); s.reset(); } this.tapeHead = null; }
+  stop() { this.off?.(); for (const v of this.views.values()) v.dispose(); this.views.clear(); this.flights.forEach((f) => f.pkg.removeFromParent()); this.flights = []; this.wrecks.forEach((w) => w.end()); this.wrecks = []; for (const b of this.bubbles.values()) b.removeFromParent(); this.bubbles.clear(); for (const s of this.stations) { s.release()?.removeFromParent(); s.reset(); } this.tapeHead = null; }
   showTools(shift) { for (const [id, t] of Object.entries(this.tools)) t.bin.visible = TOOLS[id].night <= shift.night; }
   add(g) { const v = new GiftView(this.root, g); this.views.set(g.uid, v); v.onBite = (p, kind, n) => { this.sound(n ? 'munch' : 'thud', n); this.fx.burst(p.x, p.y + 0.14, p.z, { fish: ['#4f93ab', '#e58f72', '#f0e6d2'], bread: ['#d99a4e', '#f6e3bb', '#b9712f'], cookie: ['#dba864', '#4a2a1c', '#c98d4c'] }[kind], n ? 9 : 5, { size: 0.036, up: 2.1, speed: 1.3, spread: 0.12, life: 0.7 }); }; return v; }
   view(g) { return this.views.get(g.uid); }
@@ -94,10 +97,10 @@ export class Floor {
       case 'placed': this.sound(g.h.wrap === 'crate' ? 'card' : 'rustle'); this.sound('place'); break;
       case 'fold': this.sound(isCard(d.side) ? 'cardShut' : 'fold', d.side.charCodeAt(d.side.length - 1) % 4); break;
       case 'contained': this.sound('secure'); this.sound('rustle'); this.float(top(), 'Boxed!', 'good'); break;
-      case 'boxShake': sv.shake = 1; this.sound('scratch'); this.sound(g.def.audio); break;
-      case 'boxTear': sv.shake = 1; this.sound('cardTear'); card(st, 10); shake(0.25); this.float(top(), { cat: 'The box is losing', frog: 'It is going to jump!', hedgehog: 'Spikes!' }[g.id] || 'It wants out!', 'bad'); break;
-      case 'breakout': this.sound('cardTear'); this.sound('burst'); this.sound(g.def.audio); card(st, 34); shake(0.7); this.float(top(), { cat: 'The cat has resigned', hedgehog: 'Straight through the box' }[g.id] || 'It got out!', 'bad'); this.incident(); break;
-      case 'punctured': this.sound('prick'); this.sound('tear'); scraps(st, 14); shake(0.3); this.float(top(), g.id === 'crab' ? 'Claws through the paper!' : 'Spikes through the paper!', 'bad'); break;
+      case 'boxShake': sv.shake = 0.6; this.sound(g.def.audio); break;
+      case 'boxTear': sv.shake = 1; this.sound('cardTear'); card(st, 6); shake(0.25); this.float(top(), { cat: 'The box is losing', goose: 'Beak!', raccoon: 'It has undone the tape!', crab: 'It is cutting a door!', frog: 'It is going to jump!', hedgehog: 'Spikes!' }[g.id] || 'It wants out!', 'bad'); break;
+      case 'breakout': this.sound('cardTear'); this.sound('burst'); this.sound(g.def.audio); card(st, 16); this.scraps.drop({ x: STATIONS[st].x, y: 0.45, z: STATIONS[st].z + 0.3 }, cardPieces(), 6, { size: 0.17, up: 3.2, out: 2.4 }); this.wreck(sv, g, v); shake(0.7); this.float(top(), { cat: 'The cat has resigned', hedgehog: 'Straight through the box' }[g.id] || 'It got out!', 'bad'); this.incident(); break;
+      case 'punctured': this.sound('prick'); this.sound('tear'); scraps(st, 8); this.scraps.drop(this.stationSpot(st, 0.55), paperPieces(sh.stations[st].pattern), 4, { size: 0.1 }); shake(0.3); this.float(top(), g.id === 'crab' ? 'Claws through the paper!' : 'Spikes through the paper!', 'bad'); break;
       case 'unfold': case 'unwrapped': this.sound('rustle'); break;
       case 'patched': this.sound('tape'); this.float(top(), 'Patched', 'good'); break;
       case 'machine': this.sound('machine'); break;
@@ -105,8 +108,8 @@ export class Floor {
       case 'noTape': this.sound('deny'); this.float(top(), d.holder.id === 'goose' ? 'The goose has the tape' : 'The tape is stuck to the magnet', 'bad'); this.view(d.holder)?.react(1); break;
       case 'bowStart': this.sound('ribbon'); break; case 'decorated': this.sound('bow'); scraps(st, 10, { size: 0.05 }); break;
       case 'paperHeld': this.sound('held'); this.float(top(), 'Reinforced!', 'good'); scraps(st, 4); break;
-      case 'paperTorn': this.sound('tear'); scraps(st, 20); shake(0.4); this.float(top(), { snip: 'Snipped!', bite: 'Bitten!', scratch: 'Scratched!', blow: 'Blown open!', stretch: 'It swelled up!' }[d.cause] || 'Torn!', 'bad'); break;
-      case 'burst': this.sound('tear'); this.sound(g.def.audio); scraps(st, 26, { up: 4 }); shake(0.5); this.float(top(), 'It was not secured!', 'bad'); this.incident(); break;
+      case 'paperTorn': this.sound('tear'); scraps(st, 10); if (d.cause === 'bite') this.sound('chatter'); this.scraps.drop(this.stationSpot(st, 0.6), paperPieces(sh.stations[st].pattern), { stretch: 8, blow: 7, bite: 7 }[d.cause] || 5, { size: d.cause === 'bite' ? 0.11 : 0.18, up: d.cause === 'stretch' ? 3.2 : 2 }); shake(0.4); this.float(top(), { snip: 'Snipped!', bite: 'Bitten!', scratch: 'Scratched!', blow: 'Blown open!', stretch: 'It swelled up!' }[d.cause] || 'Torn!', 'bad'); break;
+      case 'burst': this.sound('tear'); this.sound(g.def.audio); scraps(st, 12, { up: 3.4 }); { const c = sv.pattern ?? 0, how = sv.parcel?.sheet && through(sv.parcel, c, g.id); if (how) this.scraps.drop(this.stationSpot(st, 0.4), paperPieces(c), how.scraps, { size: how.size, up: how.up }); this.wreck(sv, g, v); if (v && (g.id === 'jack' || g.id === 'umbrella')) v.sprung = 0.75; } shake(0.5); this.float(top(), 'It was not secured!', 'bad'); this.incident(); break;
       case 'hopOff': this.sound(g.def.audio); this.float(this.above(g), g.id === 'basketball' ? 'It rolled off' : 'Settle it down first', 'bad'); break;
       case 'leftDesk': this.sound('boing'); this.float(this.above(g), 'Gone! Back to the belt', 'bad'); this.incident(); break;
       case 'tapeTaken': this.sound(g.id === 'goose' ? 'honk' : 'hum'); this.float(this.above(g), g.id === 'goose' ? 'HONK.' : 'Clang!', 'bad'); break;
@@ -121,6 +124,15 @@ export class Floor {
       case 'quota': this.sound('quota'); for (let i = 0; i < 6; i++) setTimeout(() => this.fx.burst(-2 + i * 0.95, 1.2, 0.3, CONFETTI, 22, { up: 4.5, speed: 2.2, gravity: 4, life: 1.8, size: 0.09 }), i * 110); break;
       case 'expressLate': this.float(this.above(g), 'Express missed', 'bad'); break;
     }
+  }
+  stationSpot(i, y) { return { x: STATIONS[i].x, y, z: STATIONS[i].z + 0.2 }; }
+  /** Something inside a box just did something to it: heard, and seen in crumbs of the box itself. */
+  bitten(sv, n) {
+    this.sound({ peck: 'crack', thud: 'thud' }[n] || n); if (n === 'peck') this.sound('tick'); if (n === 'thud' || n === 'tape') return; const c = sv.rage?.d.cuts.at(-1), p = sv.pkg.localToWorld(V.set(c?.b.x || 0, c?.b.y || 0.4, sv.dim.d / 2)); this.fx.burst(p.x, p.y, p.z + 0.05, ['#bd8a54', '#e6c795', '#8c6238'], 4, { size: 0.04, up: 1.2, speed: 1.1, spread: 0.12 });
+  }
+  /** What it was in stays behind and falls apart; it leaves from exactly where it was. */
+  wreck(sv, g, v) {
+    const { parcel, rage } = sv, y = v?.root.position.y; if (!parcel) return; const pkg = sv.release(), w = new Wreck(this.root, pkg, parcel, g.id); w.hurt = rage; this.wrecks.push(w); if (v) v.fy += y - g.y;
   }
   incident() { if (this.quiet) return; this.days = 0; this.workshop.incident(0); }
   deliver(d) {
@@ -148,7 +160,7 @@ export class Floor {
     for (const [uid, v] of this.views) {
       const g = v.g; if (g.state === S.DISPATCHED || !sh.gifts.includes(g)) { v.dispose(); this.views.delete(uid); this.bubbles.get(uid)?.removeFromParent(); this.bubbles.delete(uid); continue; }
       const sv = g.station && this.stations[g.station.i], on = sv?.parcel && g.station.gift === g;
-      v.update(dt, on && !g.tween ? sv.fit(v.size) : null); if (on && !g.tween) { v.root.position.x += sv.pkg.position.x; v.root.position.y += sv.pkg.position.y; v.root.rotation.y += sv.pkg.rotation.y; } v.root.visible = v.root.visible && !(on && (sv.wrapped || (g.contained && sv.lid > 0.98)));
+      v.update(dt, on && !g.tween ? sv.fit(v.size) : null); if (on && !g.tween) { v.root.position.x += sv.pkg.position.x; v.root.position.y += sv.pkg.position.y; v.root.rotation.y += sv.pkg.rotation.y; } v.root.rotation.z = on && !g.tween ? sv.pkg.rotation.z : damp(v.root.rotation.z, 0, 14, dt); v.root.visible = v.root.visible && !(on && (sv.wrapped || (g.contained && sv.lid > 0.98)));
       if (v.treat) v.treat.visible = (!on || v.meal?.air > 0) && g.anim !== 'struggle' && g.state !== S.HELD;
       this.bubble(g, !this.quiet && !g.secured && (!g.def.tame || g.thaw > 0) && (g.state === S.ACTIVE || g.state === S.ON_STATION) && (hover === g || this.known(g.id) < 2 || g.thaw > 0));
     }
@@ -158,6 +170,7 @@ export class Floor {
       if (sv.preview) { const g = sv.preview; if (st.gift === g || g.state !== S.HELD) { if (st.gift !== g) sv.release()?.removeFromParent(); sv.preview = null; } else { sv.open = 1; for (const id of Object.keys(st.gift ? {} : sv.parcel.panels)) if (isCard(id)) sv.parcel.panels[id].shape(0); sv.parcel.sheet.root.visible = false; continue; } }
       sv.update(dt, st, sh.stage(st), sh.open(st), { held: sh.tape.held, hint: aid && !this.quiet ? 1 : 0, papered: !!st.gift && sh.papered(st), rolls: { pattern: st.pattern, can: sh.canPull(st), guide: sh.level('measure') || sh.level('cutter'), loose: st.sheet && !(st.gift && !st.gift.tween && sh.papered(st)) ? sh.sheetRatio(st) : 0, busy: sv.pulling, hot: sv.hotRoll } });
     }
+    this.scraps.update(dt); this.wrecks = this.wrecks.filter((w) => !w.update(dt));
     this.flights = this.flights.filter((f) => !f.update(dt));
     this.machines.update(dt, sh); this.fx.update(dt);
     // tools, some of which are currently in love with a magnet

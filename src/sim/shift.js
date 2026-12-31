@@ -293,7 +293,7 @@ export class Shift extends Emitter {
   /** Someone tried to wrap a present that did not want to be wrapped. */
   burst(st) { this.countEscape(st.gift); const g = st.gift; this.spring(st, 3.6); st.block = 0.5; this.emit('burst', { gift: g, station: st.i }); }
   /** An angry animal comes out through the cardboard. */
-  breakout(st) { const g = st.gift, spiky = g.def.id === 'hedgehog'; this.countEscape(g); this.spring(st, 4.2); st.block = 0.5; this.stats.tears++; flee(g, this); this.emit('breakout', { gift: g, station: st.i, spiky }); }
+  breakout(st) { const g = st.gift, spiky = g.def.id === 'hedgehog'; this.countEscape(g); this.spring(st, g.id === 'crab' ? 2.6 : 4.2); st.block = 0.5; this.stats.tears++; flee(g, this); this.emit('breakout', { gift: g, station: st.i, spiky }); }
   /** Off the station in one jump, to the farthest clear spot around. */
   spring(st, vy, keep) {
     const g = st.gift, p = STATIONS[st.i]; Object.assign(st, this.freshStation(st.i, null, keep ? st.sheet : null)); g.station = null; g.slot = this.takeSlot(g); g.tween = null; g.x = p.x; g.z = p.z; g.y = 0.35; g.to(S.ESCAPING); g.anim = 'jump';
@@ -448,7 +448,7 @@ export class Shift extends Emitter {
     if (g.body) g.pose.moving = Math.hypot(g.vx, g.vz) > 0.08 ? 1 : 0;
     if (g.state !== S.HELD) faceStep(g, dt);
   }
-  /** Shut in cardboard and not happy about it: shakes, then a flap flies open and claws come through, then it leaves. */
+  /** Shut in cardboard and not happy about it: shakes, then a flap flies open and the box starts to give (view/damage.js shows how), then it leaves. */
   stepRage(st, dt) {
     const g = st.gift, was = st.rage; st.rage += dt / g.h.rage; g.anim = st.rage > 0.5 ? 'swat' : 'struggle'; const past = (k) => was < k && st.rage >= k;
     if (past(0.2) || past(0.36)) this.emit('boxShake', { station: st.i, gift: g });
