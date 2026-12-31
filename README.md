@@ -54,7 +54,7 @@ Everything is done by grabbing and dragging. Clicking only pokes things: it crac
 
 Put a GLB in `public/assets/models/` with the name listed in `src/config/models.js` and refresh. It is centred, scaled and stood on the floor automatically; `scale`, `rotation` (degrees), `offset` and `attach` in that file are for nudging. A missing or broken file is never fatal: a built-in stand-in is used.
 
-- Presents: `basketball cactus cat crab fan frog goose hedgehog jack magnet pufferfish raccoon teddy teeth umbrella`. Only the `robot` is still drawn in code; to replace it, add an entry in `models.js` and `model: 'robot'` on the gift in `src/config/gifts.js`
+- Presents: `basketball cactus cat crab fan frog goose hedgehog jack magnet pufferfish raccoon robot teddy teeth umbrella`. Every gift now uses a supplied model; the ones drawn in code only step in when a file is missing
 - Moving parts (fan blades and button, jaws, crank, lid, canopy) are driven by `src/view/adapters.js`, always from the simulation's own pose. Belts, bands, boots and cosies are cut to the model in `src/view/hug.js`
 - The staff, with skeleton and walk cycle: `santa supervisor elf elf_female`. Heights are in `PEOPLE` in the same file
 - Decorations, in `public/assets/environment/`: `christmas_tree gift_sack rocking_horse nutcracker wreath toy_train`. Heights are in `DECOR`
@@ -65,7 +65,7 @@ Shrink a raw export first (30 MB becomes about 400 KB). Add `--keep-rig` to keep
 npm run models -- raw.glb public/assets/models/cat.glb
 ```
 
-The fan, the teeth and the jack-in-the-box came as single pieces. `node tools/split-models.mjs <raw folder> <out folder>` cuts them into named, pivoted parts before they are shrunk with `--keep-rig`.
+The fan, the teeth, the jack-in-the-box and the robot came as single pieces. `node tools/split-models.mjs <raw folder> <out folder>` cuts them into named, pivoted parts before they are shrunk with `--keep-rig`.
 
 An `ogg` at `public/assets/audio/workshop.ogg` replaces the built-in music.
 

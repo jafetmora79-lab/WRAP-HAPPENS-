@@ -84,7 +84,7 @@ export class StationView {
     if (!p) return; if (!g) { this.release()?.removeFromParent(); return; }
     this.open = clamp(this.open + (on ? dt / 0.3 : 0), 0, 1); const T = {}, wind = st.wind || 0; let all = 1, sum = 0, n = 0, lid = 0, cards = 0;
     for (const [id, f] of Object.entries(st.flaps)) {
-      const live = h.side === id || h.both === id ? h.t : 0; let t = f.on ? f.t : Math.max(f.t, live); if (st.torn[id] && !live) t = Math.min(t, 0.62); T[id] = t;
+      const live = h.side === id || h.both === id ? h.t : 0; let t = f.on ? (h.side === id ? h.t : f.t) : Math.max(f.t, live); if (st.torn[id] && !live) t = Math.min(t, 0.62); T[id] = t;
       if (isCard(id)) { lid += t; cards++; } else { sum += t; n++; } if (!f.on || f.t < 0.97) all = 0;
     }
     this.lid = cards ? smooth(lid / cards) : 0; this.cover = n ? clamp((sum / n) * 1.7, 0, 1) : 0;

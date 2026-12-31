@@ -144,12 +144,13 @@ export class Shift extends Emitter {
 
   /** Picks a present up. `at` says where the hand is, in units of the present's own box; some places bite back. */
   grab(g, at) {
-    if (g.station && (Object.values(g.station.flaps).some((f) => f.on) || g.contained)) return false;
-    if (![S.ACTIVE, S.SECURED, S.ON_STATION].includes(g.state) || (g.tween && g.station)) return false;
+    // folded paper holds a settled present; one with bare spikes can always be lifted back out of it
+    if (g.station && (g.contained || g.station.tapes || g.station.taping || (Object.values(g.station.flaps).some((f) => f.on) && (g.secured || !g.h.regions)))) return false;
+    if (![S.ACTIVE, S.SECURED, S.ON_STATION, S.FOLDING].includes(g.state) || (g.tween && g.station)) return false;
     if (this.tape.holder === g) return false;
     if (g.misses(at)) return false; const ouch = g.hurts(at); if (ouch) { this.emit('ouch', { gift: g, kind: ouch, at }); return false; }
     g.from = g.station ? null : { x: g.x, z: g.z };
-    if (g.station) { const st = g.station; Object.assign(st, this.freshStation(st.i)); g.station = null; if (g.slot < 0) g.slot = this.takeSlot(g); }
+    if (g.station) { const st = g.station; if (Object.values(st.flaps).some((f) => f.on) || Object.values(st.torn).some(Boolean)) this.emit('unwrapped', { station: st.i, gift: g }); Object.assign(st, this.freshStation(st.i)); g.station = null; if (g.slot < 0) g.slot = this.takeSlot(g); }
     g.tween = null; g.kin = false; g.want = null; g.vx = g.vz = g.vy = 0; g.b.grip = 0; g.b.squirm = false; g.to(S.HELD); g.anim = g.secured ? 'held' : 'struggle'; this.emit('grab', { gift: g });
     return true;
   }
@@ -196,6 +197,12 @@ export class Shift extends Emitter {
     if (!g.secured && !g.h.regions && !isCard(side) && this.stage(st) === 'tape') this.secure(g);
     return true;
   }
+  /** Paper that can still be opened again: the folds made last, until the first strip of tape. */
+  undoable(st) {
+    const g = st.gift; if (!g || g.tween || st.block > 0 || st.tapes || st.taping || st.queueTape || g.state === S.NEUTRALIZING || (this.level('wrapper') && st.i === 0)) return [];
+    const row = PROFILES[st.wrap].stages.filter(([, ids]) => ids.some((s) => st.flaps[s].on)).pop(); return row ? row[1].filter((s) => st.flaps[s].on && !isCard(s)) : [];
+  }
+  unfold(st, side, from = 1) { if (!this.undoable(st).includes(side)) return false; const f = st.flaps[side]; f.on = false; f.t = Math.min(f.t, from); this.emit('unfold', { station: st.i, side, gift: st.gift }); return true; }
   /** Something sharp goes through the paper: this flap has to be patched with tape before it will hold. */
   puncture(st, side, region) { st.torn[side] = true; st.flaps[side].t = Math.max(st.flaps[side].t, 0.6); st.gift.mistakes++; this.stats.tears++; this.emit('punctured', { station: st.i, side, region, gift: st.gift }); }
   patch(st, side) {

@@ -18,6 +18,7 @@ export const MODELS = {
   cactus: { file: 'cactus.glb', attach: { cosies: { top: { at: [-0.02, 0.64, 0], size: [0.37, 0.31, 0.35], open: true }, left: { at: [-0.277, 0.695, 0], size: [0.2, 0.2, 0.2], tilt: 0.05 }, right: { at: [0.268, 0.585, 0], size: [0.2, 0.21, 0.2], tilt: -0.05 } } } },
   magnet: { file: 'magnet.glb', attach: { poles: 0.245 } },
   teeth: { file: 'teeth.glb', scale: 0.86, aside: 'WindingKeyPivot', attach: { bands: [-0.3, -0.05, 0.22], bandLift: 0.008 } },
+  robot: { file: 'robot.glb', aside: 'KeyPivot' },
   fan: { file: 'fan.glb' },
   jack: { file: 'jack.glb', scale: 0.78, aside: 'CrankPivot' },
   umbrella: { file: 'umbrella.glb', attach: { belts: [['y', 0.385, [0, 0, 1], 0.024], ['y', 0.62, [0, 0, 1], 0.02]], cinch: [[0.385, 0.058], [0.62, 0.05]] } },

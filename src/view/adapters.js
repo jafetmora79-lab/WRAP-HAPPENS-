@@ -56,6 +56,21 @@ export const ADAPT = {
       down = damp(down, p.on ? (this.over ? 0.3 : 0) : 1, 26, dt); press.position.copy(home).addScaledVector(IN, down * 0.05); warm = damp(warm, p.on ? (this.over ? 1.5 : 0.45 + Math.sin(t * 4) * 0.12) : 0, 14, dt); cap.material.emissiveIntensity = warm; cap.material.color.setScalar(p.on ? 1 : 0.4);
     } };
   },
+  robot(root, inner) {
+    const P = (n) => find(inner, `${n}Pivot`), head = P('Head'), key = quiet(P('Key')), home = key.position.clone(), arms = ['L', 'R'].map((s) => P(`Arm${s}`)), fore = ['L', 'R'].map((s) => P(`Fore${s}`)), legs = ['L', 'R'].map((s) => P(`Leg${s}`)), shins = ['L', 'R'].map((s) => P(`Shin${s}`)), base = inner.position.y, unit = inner.scale.y, big = key.scale.clone(); let ph = 0, out = 0, go = 0, limp = 0, jolt = 0, was = '', look = 0;
+    // how far below the hip a foot reaches, heel or toe, whichever is lower: the body rides on it, so the soles never sink or float
+    const sole = (a, b) => Math.min(...[-0.23, 0.38].map((z) => { const y = -0.45 * Math.cos(b) - z * Math.sin(b) - 0.128, w = -0.45 * Math.sin(b) + z * Math.cos(b); return y * Math.cos(a) - w * Math.sin(a); }));
+    return { tuck: key, anim(p, t, dt, g) {
+      const off = g.secured, still = settled(g, dt), lying = !off && p.fall > 0.4, wild = lying || (!off && g.anim === 'struggle'); go = still ? 0 : damp(go, off ? 0 : wild ? 1 : Math.min(1, p.moving * 2), 10, dt); limp = still ? 1 : damp(limp, off ? 1 : 0, 5, dt); ph += dt * (wild ? 17 + p.alert * 8 : 8.5) * go * (g.speed || 1);
+      if (g.anim === 'turn' && was !== 'turn') jolt = 1; was = g.anim; jolt = Math.max(0, jolt - dt * 2.4); const s = [Math.sin(ph), -Math.sin(ph)], kick = Math.sin(jolt * PI * 3) * jolt;
+      s.forEach((v, i) => { const lift = Math.max(0, Math.cos(ph + i * PI)) * go, q = i ? 1 : -1; legs[i].rotation.x = -v * 0.4 * go - lift * 0.12; shins[i].rotation.x = lift * 0.5; arms[i].rotation.x = v * (wild ? 0.9 : 0.55) * go - (wild ? 0.5 : 0.12) * go + kick * 0.3; arms[i].rotation.z = -q * limp * 0.24; fore[i].rotation.x = -(0.25 + 0.25 * v) * go + limp * 0.35; });
+      inner.position.y = base + (p.fall > 0.3 || p.fall && off ? 0 : (-0.578 - Math.min(sole(legs[0].rotation.x, shins[0].rotation.x), sole(legs[1].rotation.x, shins[1].rotation.x))) * unit); inner.rotation.z = Math.sin(ph) * 0.05 * go; inner.rotation.x = kick * 0.08;
+      // the head turns in little clockwork steps, and drops when the spring is spent
+      look = damp(look, off ? 0 : Math.round(Math.sin(t * 0.9) * 2) * 0.14 + kick * 0.5, 14, dt); head.rotation.set(limp * 0.16, look, wild ? Math.sin(t * 31) * 0.05 : 0);
+      // the key winds down while it runs. Pulled out, it spins up out of its socket and drops away
+      out = still ? 1 : off ? Math.min(1, out + dt * 1.9) : 0; key.visible = out < 1; key.rotation.y += dt * (off ? 26 : 2 + go * 3.5); key.position.set(home.x + out * out * 0.5, home.y + Math.sin(Math.min(1, out * 1.6) * HALF) * 0.62, home.z - Math.sin(out * PI * 0.8) * 0.55 + out * out * 0.5); key.rotation.x = out * out * 3; key.scale.copy(big).multiplyScalar(1 - clamp((out - 0.75) * 4, 0, 0.99));
+    } };
+  },
   jack(root, inner, size, clips) {
     const pose = sampler(inner, clips, 'Open'), lid = find(inner, 'Lid'), jester = quiet(find(inner, 'Jester')), crank = quiet(find(inner, 'CrankPivot')), home = crank.position.x, box = find(inner, 'Case'); let tuck = 0, lock = 0, locked = false; const wag = group(null); [...jester.children].forEach((c) => wag.add(c)); jester.add(wag);      // the clip owns the jester itself, so he sways inside it
     // the latch the toy came without: a hasp on the lid's front lip, a staple on the case below it

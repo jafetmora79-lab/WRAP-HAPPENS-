@@ -65,7 +65,7 @@ export class Floor {
       case 'toolKnocked': { const o = this.tools[d.tool]; if (o) { o.fall = 1; o.dir = Math.sign(o.bin.position.x - g.x) || 1; } this.sound('thud'); this.sound('tick'); break; }
       case 'hop': if (g.id === 'teeth') this.sound('chatter'); break;
       case 'bonk': this.sound('tick'); break;
-      case 'toppled': this.sound('topple'); shake(0.35); this.fx.burst(g.x, 0.12, g.z, ['#d9cbb0', '#b79a72', '#efe3c8'], 12, { size: 0.05, up: 1.4, speed: 2, spread: 0.6 }); this.float(this.above(g), 'Timber! Batteries!'); break;
+      case 'toppled': this.sound('topple'); shake(0.35); this.fx.burst(g.x, 0.12, g.z, ['#d9cbb0', '#b79a72', '#efe3c8'], 12, { size: 0.05, up: 1.4, speed: 2, spread: 0.6 }); this.float(this.above(g), 'Timber! Get the key!'); break;
       case 'batteries': this.sound('unplug'); break;
       case 'gotUp': this.sound('warn'); this.float(this.above(g), 'It got up again', 'bad'); break;
       case 'warn': this.sound(d.kind === 'expand' ? 'warn' : { snip: 'snip', bite: 'chatter', scratch: 'hiss', untie: 'chitter' }[d.kind] || 'warn'); break;
@@ -79,7 +79,7 @@ export class Floor {
       case 'squirm': this.sound(g.def.audio); this.float(this.above(g), 'It is getting loose!', 'bad'); break;
       case 'slipped': this.sound(g.def.audio); this.sound('whoosh'); this.float(this.above(g), 'Wriggled free!', 'bad'); break;
       case 'neutralizing': v?.apply(d.tool, d.region); if (!['fish', 'bread', 'cookie'].includes(d.tool)) this.sound({ strap: 'buckle', band: 'snap', pad: 'puff' }[d.tool] || 'tool'); break;
-      case 'secured': this.sound('secure'); if (g.def.family === 'creature') this.sound('purr'); this.fx.burst(g.x, 0.7, g.z, ['#ffe9b0', '#f1e3c6', '#e0ac3e'], 10, { size: 0.045, gravity: 3 }); this.float(this.above(g), { none: 'Good bear', switch: 'Off', latch: 'Latched', battery: 'Batteries out', strap: 'Buckled up', pad: 'Cosy', band: 'Snapped shut', shield: 'Covered' }[g.method] || 'Bribed', 'good'); break;
+      case 'secured': this.sound('secure'); if (g.def.family === 'creature') this.sound('purr'); this.fx.burst(g.x, 0.7, g.z, ['#ffe9b0', '#f1e3c6', '#e0ac3e'], 10, { size: 0.045, gravity: 3 }); this.float(this.above(g), { none: 'Good bear', switch: 'Off', latch: 'Latched', battery: 'Key out', strap: 'Buckled up', pad: 'Cosy', band: 'Snapped shut', shield: 'Covered' }[g.method] || 'Bribed', 'good'); break;
       case 'partly': this.sound('secure'); this.float(this.above(g), d.left > 1 ? `${d.left} more` : 'One more'); break;
       case 'wrongTool': this.sound('wrong'); this.suggest(g); this.float(this.above(g), WRONG[g.id] || 'Not that one', 'bad'); break;
       case 'badTiming': this.sound('boing'); v?.react(1); this.float(this.above(g), { pufferfish: 'Too big!', umbrella: 'Close it first', hedgehog: 'Too spiky!' }[g.id] || 'Not now', 'bad'); break;
@@ -93,6 +93,7 @@ export class Floor {
       case 'boxTear': sv.shake = 1; this.sound('cardTear'); card(st, 10); shake(0.25); this.float(top(), { cat: 'The box is losing', frog: 'It is going to jump!', hedgehog: 'Spikes!' }[g.id] || 'It wants out!', 'bad'); break;
       case 'breakout': this.sound('cardTear'); this.sound('burst'); this.sound(g.def.audio); card(st, 34); shake(0.7); this.float(top(), { cat: 'The cat has resigned', hedgehog: 'Straight through the box' }[g.id] || 'It got out!', 'bad'); this.incident(); break;
       case 'punctured': this.sound('prick'); this.sound('tear'); scraps(st, 14); shake(0.3); this.float(top(), g.id === 'crab' ? 'Claws through the paper!' : 'Spikes through the paper!', 'bad'); break;
+      case 'unfold': case 'unwrapped': this.sound('rustle'); break;
       case 'patched': this.sound('tape'); this.float(top(), 'Patched', 'good'); break;
       case 'machine': this.sound('machine'); break;
       case 'tapeStart': this.sound('tape'); break; case 'taped': this.sound('cut'); sv.hold.tape = 0; if (d.left > 0) this.float(top(), 'Giant: one more strip'); break;

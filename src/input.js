@@ -47,6 +47,8 @@ export class Input {
     const wanted = (k) => (sh.stations.some((st) => st.gift && !st.taping && !st.bowing && sh.stage(st) === k) ? -0.55 : 0.1);
     sphere(BOW_HOME.x, 0.18, BOW_HOME.z, 0.4, { k: 'bow' }, wanted('bow')); if (!sh.tape.holder) sphere(TAPE_HOME.x, 0.24, TAPE_HOME.z, 0.4, { k: 'tape' }, wanted('tape'));
     if (sh.level('brake')) sphere(-3.62, 0.45, BELT.z - 0.8, 0.42, { k: 'brake' }, -0.1);
+    // folded paper can be pulled open again, as long as nothing else is there to take hold of
+    if (!best && !this.tool) for (const st of sh.stations) { const ids = sh.undoable(st), hit = ids.length ? f.stations[st.i].pick(this.ray, ids, this.screen, 0) : null; if (hit) offer({ k: 'fold', st, id: hit.id, hit }, 0.9); }
     return best;
   }
   target() { if (!this.tool) return this.pick(); const loose = (t) => t.k === 'gift' && !t.g.secured, fits = this.shift.gifts.find((g) => g.method === this.tool && g.onBench && !g.tween && g.h.regions && this.region(g, 46));
@@ -87,6 +89,7 @@ export class Input {
       const g = t.g; if (g.thaw) { f.float(f.above(g), 'Crack the ice first', 'bad'); f.sound('deny'); return; }
       if (sh.grab(g, g.station ? null : this.spotAt(g, p))) { p.kind = 'gift'; this.held = g; f.busy = true; } else p.kind = 'none';
     } else if (t.k === 'flap') { const sv = f.stations[t.st.i]; p.kind = 'flap'; p.st = t.st; p.gift = t.st.gift; p.hold = { ...t.hit, t: t.st.flaps[t.id].t }; sv.hold.side = t.id; sv.hold.both = sh.level('double') && !t.st.torn[OPPOSITE[t.id]] && sh.open(t.st).includes(OPPOSITE[t.id]) ? OPPOSITE[t.id] : null; sv.hold.t = p.hold.t; f.sound('grab'); }
+    else if (t.k === 'fold') { const sv = f.stations[t.st.i]; p.kind = 'fold'; p.st = t.st; p.gift = t.st.gift; p.hold = { ...t.hit, t: 1 }; sv.hold.side = t.id; sv.hold.both = null; sv.hold.t = 1; p.slack = 1 - sv.track(p.hold, this.m.x, this.m.y, this.screen); f.sound('grab'); }
     else if (t.k === 'parcel') { p.kind = 'parcel'; p.st = t.st; f.sound('grab'); }
     else if (t.k === 'tape') { p.kind = 'tape'; sh.tape.held = true; f.sound('grab'); }
     else if (t.k === 'bow') { p.kind = 'bow'; f.setHand('bow'); f.sound('ribbon'); }
@@ -97,7 +100,7 @@ export class Input {
     const sh = this.shift, f = this.floor;
     if (p.kind === 'gift') { if (p.t.g.state !== S.HELD) { this.letGo(p); return; } this.at(0.55, P); sh.drag(p.t.g, clamp(P.x, -5.6, 4.8), clamp(P.z, -1.2, 2.1)); }
     else if (p.kind === 'parcel') { this.at(0.75, P); if (sh.stage(p.st) !== 'done') { this.letGo(p); return; } f.stations[p.st.i].drag = { x: clamp(P.x, -4, 5.4) - STATIONS[p.st.i].x, z: clamp(P.z, -1.2, 2.1) - STATIONS[p.st.i].z, y: 0.42 }; }
-    else if (p.kind === 'flap') this.pullFlap(p, dt); else if (p.kind === 'tape') this.pullTape(p, dt);
+    else if (p.kind === 'flap') this.pullFlap(p, dt); else if (p.kind === 'fold') this.openFold(p, dt); else if (p.kind === 'tape') this.pullTape(p, dt);
   }
   /** The held spot of paper goes where the pointer goes, along the only path paper can take. */
   pullFlap(p, dt) {
@@ -107,6 +110,12 @@ export class Input {
     const mark = Math.floor(h.t * 5); if (mark !== p.mark) { p.mark = mark; if (mark > 0) this.floor.sound(isCard(id) ? 'card' : 'rustle'); }
     const trouble = !isCard(id) && !g.secured && g.id !== 'pufferfish' && (g.h.regions ? g.bare.some((r) => g.h.regions[r].flap === id) && h.t > 0.62 : h.t > 0.4);
     if (trouble || h.t >= FOLD.snap - 0.01 * sh.level('nimble')) { const t = h.t; this.letGo(p); sh.fold(st, id, t); }
+  }
+  /** The same path backwards: the fold follows the pointer open, and stays open once it is well past the middle. */
+  openFold(p, dt) {
+    const sh = this.shift, sv = this.floor.stations[p.st.i], h = sv.hold; if (p.st.gift !== p.gift || !sh.undoable(p.st).includes(p.hold.id)) { this.letGo(p); return; }
+    const step = dt * 6; p.hold.t += clamp(clamp(sv.track(p.hold, this.m.x, this.m.y, this.screen) + p.slack, 0, 1) - p.hold.t, -step, step); h.t = p.hold.t; const mark = Math.floor(h.t * 5); if (mark !== p.mark) { p.mark = mark; this.floor.sound('rustle'); }
+    if (h.t < 0.3) { const t = h.t; this.letGo(p); sh.unfold(p.st, p.hold.id, t); }
   }
   pullTape(p, dt) {
     const sh = this.shift, f = this.floor; if (sh.tape.holder) { this.letGo(p); return; }
@@ -125,6 +134,7 @@ export class Input {
   letGo(p) {
     const sh = this.shift, f = this.floor;
     if (p.kind === 'flap') { const h = f.stations[p.st.i].hold, q = p.st.flaps[p.hold.id]; if (q && p.st.gift === p.gift && !q.on) q.t = Math.max(q.t, h.t); h.side = h.both = null; h.t = 0; }
+    if (p.kind === 'fold') { const h = f.stations[p.st.i].hold; h.side = h.both = null; h.t = 0; }
     if (p.kind === 'tape') { sh.tape.held = false; if (p.st) f.stations[p.st.i].hold.tape = 0; }
     if (p.kind === 'parcel') f.stations[p.st.i].drag = null;
     if (p.kind === 'bow') f.setHand(null);
@@ -138,6 +148,7 @@ export class Input {
     if (p.kind === 'gift') { const g = p.t.g; this.held = null; if (g.x > 3.75) f.float(f.above(g), 'Wrap it first', 'bad'); sh.drop(g, this.vel.x * 0.4, this.vel.z * 0.4); return; }
     if (p.kind === 'parcel') { const sv = f.stations[p.st.i], d = sv.drag, x = STATIONS[p.st.i].x + (d?.x || 0), thrown = this.vel.x > 3 && Math.abs(this.vel.z) < this.vel.x * 1.6 && d?.x > 0.35; if (d && (x > 3.45 || thrown)) { const r = sh.dispatch(p.st); if (r === 'jammed') f.float({ x: CHUTE.x, y: 0.7, z: CHUTE.z }, 'Chute blocked', 'bad'); sv.drag = null; } else { sv.drag = null; f.sound('drop'); } return; }
     if (p.kind === 'flap') { const h = f.stations[p.st.i].hold, t = h.t, id = p.hold.id; this.letGo(p); if (t >= FOLD.enough - 0.03 * sh.level('nimble')) sh.fold(p.st, id, t); return; }
+    if (p.kind === 'fold') { const t = f.stations[p.st.i].hold.t, id = p.hold.id; this.letGo(p); if (t < 0.6) sh.unfold(p.st, id, t); return; }
     if (p.kind === 'tape') { const st = p.st, h = st && f.stations[st.i].hold, len = h?.tape || 0; if (st && len >= FOLD.tape - 0.08 * sh.level('tape')) sh.applyTape(st, len); else if (st) { f.sound('rustle'); f.float(f.stationTop(st.i), 'Tape the whole seam', 'bad'); } this.letGo(p); return; }
     if (p.kind === 'bow') { const st = sh.stations.find((s) => sh.stage(s) === 'bow' && !s.bowing && this.near(f.stations[s.i].bowSpot, this.scale(s.i) * 0.6)); this.letGo(p); if (st) sh.applyBow(st); else f.sound('drop'); return; }
     if (this.tool) {
@@ -154,7 +165,7 @@ export class Input {
   poke(t) {
     const sh = this.shift, f = this.floor; if (!t) return;
     if (t.k === 'gift') { const g = t.g; if (g.secured) { f.view(g)?.react(0.4); f.sound('hover'); if (g.state === S.SECURED) f.float(f.above(g), 'Pick it up and carry it'); } else if (f.view(g)?.hot && !g.thaw && !t.hot && sh.tape.holder !== g) { f.view(g).react(0.5); f.sound('wrong'); f.float(f.above(g), g.method === 'latch' ? 'Tap the brass latch' : 'Press the red button'); } else if (!sh.tap(g)) { f.suggest(g); f.sound('wrong'); } }
-    else if (t.k === 'flap') { f.stations[t.st.i].shake = 0.25; f.sound('rustle'); }
+    else if (t.k === 'flap' || t.k === 'fold') { f.stations[t.st.i].shake = 0.25; f.sound('rustle'); }
     else if (t.k === 'parcel') { f.stations[t.st.i].shake = 0.4; f.sound('hover'); }
   }
   /** Right click, focus loss, pause: everything goes safely home. */
@@ -169,7 +180,7 @@ export class Input {
 
   update(dt) {
     const f = this.floor, sh = this.shift; if (!this.enabled || !sh) { f.highlight(null, 1, null, dt); this.canvas.dataset.cur = ''; return { hover: null }; }
-    this.aim(); let p = this.press; if (p?.moved && (p.kind === 'flap' || p.kind === 'tape' || p.kind === 'gift')) this.dragging(p, dt);
+    this.aim(); let p = this.press; if (p?.moved && (p.kind === 'flap' || p.kind === 'fold' || p.kind === 'tape' || p.kind === 'gift')) this.dragging(p, dt);
     const age = this.clock() - (this.last || 0); if (age > 60) { this.vel.x *= 0.8; this.vel.z *= 0.8; }
     p = this.press; const busy = p?.kind && p.kind !== 'none' && p.kind !== 'tool', t = busy ? null : this.target(), g = t?.k === 'gift' ? t.g : null; let pos = null, r = 0.6, col = '#ffdf94', cur = '';
     for (const v of f.views.values()) v.over = !!t?.hot && t.g === v.g; if (TREAT.includes(this.tool)) { this.at(0.35, P); sh.offer = { tool: this.tool, x: P.x, z: P.z }; } else sh.offer = null;
@@ -180,8 +191,8 @@ export class Input {
     else if (busy) cur = 'grab';
     else if (this.tool) { cur = 'grab'; if (g) { pos = { x: g.x, z: g.z }; r = 0.72; col = g.method === this.tool ? '#8fe39a' : '#f08a5c'; } }
     else if (t?.hot) { cur = 'point'; pos = { x: g.x, z: g.z }; r = 0.7; col = '#8fe39a'; }
-    else if (g) { cur = 'open'; pos = { x: g.x, z: g.z }; r = 0.7; if (!g.secured) col = '#ffb36b'; if (g.hurts(this.spot(g))) { cur = 'point'; col = '#ff6a4d'; } }
-    else if (t?.k === 'flap' || t?.k === 'parcel') cur = 'open'; else if (t?.k === 'tool') { cur = 'open'; pos = { x: TOOL_X[t.id], y: 0.12, z: TOOL_Z - 0.1 }; r = 0.42; } else if (t?.k === 'tape' || t?.k === 'bow') { cur = 'open'; const o = t.k === 'tape' ? TAPE_HOME : BOW_HOME; pos = { x: o.x, y: 0.02, z: o.z }; r = 0.42; } else if (t) cur = 'point';
+    else if (g) { cur = 'open'; pos = { x: g.x, z: g.z }; r = 0.7; if (!g.secured) col = '#ffb36b'; if (!g.station && g.hurts(this.spot(g))) { cur = 'point'; col = '#ff6a4d'; } }
+    else if (t?.k === 'flap' || t?.k === 'fold' || t?.k === 'parcel') cur = 'open'; else if (t?.k === 'tool') { cur = 'open'; pos = { x: TOOL_X[t.id], y: 0.12, z: TOOL_Z - 0.1 }; r = 0.42; } else if (t?.k === 'tape' || t?.k === 'bow') { cur = 'open'; const o = t.k === 'tape' ? TAPE_HOME : BOW_HOME; pos = { x: o.x, y: 0.02, z: o.z }; r = 0.42; } else if (t) cur = 'point';
     f.highlight(pos, r, col, dt); this.canvas.dataset.cur = cur;
     const key = t ? `${t.k}${t.id || t.g?.uid || ''}` : ''; if (key !== this.key) { this.key = key; if (t) f.sound('hover'); }
     this.hint = this.hintFor(t, g, sh, p);
@@ -190,7 +201,8 @@ export class Input {
   hintFor(t, g, sh, p) {
     if (this.tool) { const x = TOOLS[this.tool]; return g ? `${x.verb}: ${g.h.regions ? 'put it on the sharp bits' : TREAT.includes(this.tool) ? 'hold it by its mouth' : `let go over the ${short(g)}`}` : x.verb; }
     if (this.held) { const h = this.held; return !h.secured && h.h.struggle ? `Quick, before the ${short(h)} wriggles free` : h.h.wrap === 'crate' ? 'Drop it in the box' : h.secured || h.h.regions ? 'Drop it on the mat' : 'It will not sit still on the mat like this'; }
-    if (p?.kind === 'flap') return 'Pull it across'; if (p?.kind === 'tape') return p.st ? 'Along the seam, then let go to cut' : 'Start at one end of the seam'; if (p?.kind === 'parcel') return 'Throw it down the chute'; if (p?.kind === 'bow') return 'Set it on top and let go';
+    if (p?.kind === 'flap') return 'Pull it across'; if (p?.kind === 'fold') return 'Pull it open again'; if (p?.kind === 'tape') return p.st ? 'Along the seam, then let go to cut' : 'Start at one end of the seam'; if (p?.kind === 'parcel') return 'Throw it down the chute'; if (p?.kind === 'bow') return 'Set it on top and let go';
+    const bad = g?.station || t?.st; if (bad?.gift?.bare.length && !g?.thaw && Object.values(bad.flaps).some((q) => q.on || q.t > 0.4)) return Object.values(bad.torn).some(Boolean) ? 'Cover the spikes, then tape the tear. Or lift it out' : 'Cover the bare spikes, or lift it out';
     if (g) return g.thaw ? 'Tap the ice to crack it' : g.secured ? 'Carry it to the mat' : g.id === 'umbrella' && g.b.phase === 'big' ? 'Tap to close it' : g.hurts(this.spot(g)) ? { prick: 'Not there. Hold it by the pot', pinch: 'Mind the claws' }[g.h.hurt] : g.def.hint;
     if (t?.k === 'tool') return `${TOOLS[t.id].name}: ${TOOLS[t.id].verb.toLowerCase()}`; if (t?.k === 'tape') return 'Tape: drag it along a seam'; if (t?.k === 'bow') return 'Bows: drag one onto a taped parcel';
     if (t?.k === 'brake') return sh.brakeCd > 0 ? `Brake cooling down (${Math.ceil(sh.brakeCd)}s)` : 'Pull the brake: everything freezes';

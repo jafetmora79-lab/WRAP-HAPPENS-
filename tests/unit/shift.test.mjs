@@ -191,3 +191,11 @@ test('elf assistant keeps its hands off whatever the player is holding, and work
   const s = quiet({ elf: 3 }), st = ready(s, arrive(s, 'teddy')); st.flaps.L.held = true; step(s, 6); assert.ok(!st.flaps.L.on && !st.flaps.R.on); st.flaps.L.held = false; step(s, 20); assert.equal(s.stats.delivered, 1);
   const all = quiet({ elf: 3, station: 1, wrapper: 1, taper: 1, bow: 1, double: 1 }); let paid = 0; all.on('delivered', () => paid++); for (let i = 0; i < 2; i++) { const g = arrive(all, 'teddy'); assert.ok(all.place(g)); } step(all, 40); assert.equal(paid, 2); assert.equal(all.stats.delivered, 2);
 });
+
+test('a half padded cactus is never stuck: lift it out, or open the paper again', () => {
+  for (const [hat, side, other] of [['right', 'R', 'L'], ['left', 'L', 'R']]) {
+    const s = quiet(), g = arrive(s, 'cactus'); s.useTool('pad', g, hat); assert.ok(step(s, 3, () => g.state === S.ACTIVE)); assert.ok(s.place(g)); step(s, 1); const st = s.stations[0]; assert.ok(s.fold(st, side)); step(s, 0.5); s.fold(st, other); assert.ok(st.torn[other]);
+    assert.ok(s.unfold(st, side), 'folded paper opens again'); assert.ok(!st.flaps[side].on); assert.ok(s.fold(st, side)); step(s, 0.5);
+    assert.ok(s.grab(g), 'it can be lifted out'); assert.equal(st.gift, null); assert.deepEqual(st.torn, {}); s.drag(g, -1.6, 1.2); s.drop(g); step(s, 1); for (const r of g.bare.slice()) { assert.equal(s.useTool('pad', g, r), 'ok'); step(s, 1.2); } assert.ok(s.place(g)); step(s, 1); assert.ok(wrap(s, s.stations[0]));
+  }
+});

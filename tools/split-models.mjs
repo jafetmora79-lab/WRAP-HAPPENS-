@@ -1,5 +1,5 @@
 // Cuts the moving parts out of models that arrive as one fused surface, and hangs them on pivots:
-//   node tools/split-models.mjs <rawDir> <outDir>      reads fan.glb, teeth.glb and jack.glb
+//   node tools/split-models.mjs <rawDir> <outDir> [names]      reads fan.glb, teeth.glb, jack.glb and robot.glb
 // Shape, UVs, normals and textures stay as supplied. Triangles are clipped exactly along the cut, and every cut is closed with
 // a flat lid coloured from a spot on the model's own texture. Run the result through optimize-models.mjs --keep-rig.
 import { NodeIO } from '@gltf-transform/core';
@@ -84,4 +84,23 @@ async function jack() {
   const brass = uvOf(crank.filter((q) => mid(q)[0] < X + 0.04)); crank.push(...lid(a.edge, 0, X, -1, brass)); rest.push(...lid(a.edge, 0, X, 1, brass)); say('jack', { rest, crank });
   const n = part(s, s.doc.getRoot().listScenes()[0], 'CaseBody', rest); const mesh = n.getMesh(); n.dispose(); s.node.setMesh(mesh); part(s, pivot(s, s.node, 'CrankPivot', at), 'Crank', crank, at); s.prim.dispose(); await io.write(path.join(out, 'jack.glb'), s.doc);
 }
-await Promise.all([fan(), teeth(), jack()]);
+/** The robot: head, key, arms, forearms, legs and shins. Everything is cut square to its own limb; the elbows run at a slant, so there the
+ *  model is turned under the saw and back again. */
+async function robot() {
+  const s = await open('robot.glb'), KEY = 0.745, NECK = 0.3, SX = 0.288, HIP = -0.372, KNEE = -0.553, TILT = 0.72, side = (m) => (m[0] < 0 ? 'L' : 'R'), paint = (t) => { const c = s.colour(t); return red(c) ? 'red' : c[1] > c[0] ? 'teal' : 'brass'; };
+  const turn = (t, a) => { const c = Math.cos(a), n = Math.sin(a); return t.map((v) => [v[0], v[1] * c - v[2] * n, v[1] * n + v[2] * c, v[3], v[4] * c - v[5] * n, v[4] * n + v[5] * c, v[6], v[7]]); };
+  let k = slice(s.tris, 1, KEY, (m) => m[1] > 0.7), n = slice(k.tris, 1, NECK, (m) => Math.abs(m[1] - NECK) < 0.04 && Math.abs(m[0]) < 0.2), t = n.tris; const sh = {}, hip = {}, knee = {}, elbow = {};
+  for (const q of [-1, 1]) { const id = q < 0 ? 'L' : 'R', a = slice(t, 0, q * SX, (m) => Math.abs(m[0] - q * SX) < 0.05 && m[1] > 0.04 && m[1] < 0.29); sh[id] = a.edge; const b = slice(a.tris, 1, HIP, (m) => m[0] * q > 0.06 && m[0] * q < 0.3 && Math.abs(m[1] - HIP) < 0.05 && m[2] < 0.06); hip[id] = b.edge; const c = slice(b.tris, 1, KNEE, (m) => m[0] * q > 0 && Math.abs(m[0]) < 0.3 && Math.abs(m[1] - KNEE) < 0.05); knee[id] = c.edge; t = c.tris; }
+  // the forearm hangs forward and down: turned by TILT it hangs straight, and is cut just below the brass ball
+  const E0 = [0.53, -0.1, -0.05], cutAt = Number(process.env.ELBOW || -0.075), low = turn([[...E0, 0, 0, 0, 0, 0]], TILT)[0][1] + cutAt, arm = (m) => Math.abs(m[0]) > 0.33 && m[1] < 0.25;
+  const isArm = t.map((q) => { const m = mid(q); return Math.abs(m[0]) >= SX - 1e-6 && m[1] > -0.5 && m[1] < 0.29; }), arms = t.filter((q, i) => isArm[i]), rest = t.filter((q, i) => !isArm[i]), e = slice(arms.map((q) => turn(q, TILT)), 1, low, () => true), P = { Body: rest.filter((q) => { const m = mid(q); return m[1] < NECK && m[1] > HIP || m[1] <= HIP && m[1] > -0.5 && Math.abs(m[0]) < 0.06 || m[1] <= HIP && m[1] > -0.42 && m[2] > 0.045; }) }, used = new Set(P.Body);
+  P.Key = rest.filter((q) => mid(q)[1] >= KEY); P.Head = rest.filter((q) => mid(q)[1] >= NECK && mid(q)[1] < KEY); for (const id of ['L', 'R']) { const own = rest.filter((q) => !used.has(q) && mid(q)[1] <= HIP && side(mid(q)) === id); P[`Leg${id}`] = own.filter((q) => mid(q)[1] > KNEE); P[`Shin${id}`] = own.filter((q) => mid(q)[1] <= KNEE); elbow[id] = e.edge.filter((v) => (v[0] < 0) === (id === 'L')); const mine = e.tris.filter((q) => side(mid(q)) === id); P[`Arm${id}`] = mine.filter((q) => mid(q)[1] > low); P[`Fore${id}`] = mine.filter((q) => mid(q)[1] <= low); }
+  const tone = (list, f) => uvOf(list.filter((q) => paint(q) === f)), brass = tone(P.Key, 'brass'), teal = tone(P.Body, 'teal'), scarlet = tone(P.Head, 'red');
+  P.Key.push(...lid(k.edge, 1, KEY, -1, brass)); P.Head.push(...lid(k.edge, 1, KEY, 1, brass), ...lid(n.edge, 1, NECK, -1, brass)); P.Body.push(...lid(n.edge, 1, NECK, 1, brass));
+  for (const id of ['L', 'R']) { const q = id === 'L' ? -1 : 1; P.Body.push(...lid(sh[id], 0, q * SX, q, brass), ...lid(hip[id], 1, HIP, -1, teal)); P[`Arm${id}`].push(...lid(elbow[id], 1, low, -1, brass)); P[`Fore${id}`].push(...lid(elbow[id], 1, low, 1, brass)); P[`Leg${id}`].push(...lid(hip[id], 1, HIP, 1, teal), ...lid(knee[id], 1, KNEE, -1, brass)); P[`Shin${id}`].push(...lid(knee[id], 1, KNEE, 1, brass)); for (const w of ['Arm', 'Fore']) P[w + id] = P[w + id].map((x) => turn(x, -TILT)); P[`Arm${id}`].push(...lid(sh[id], 0, q * SX, -q, brass)); }
+  say('robot', P); const root = pivot(s, s.doc.getRoot().listScenes()[0], 'RobotRoot', [0, 0, 0]), sub = (x, y) => x.map((v, i) => v - y[i]), hang = (parent, from, name, at) => { const o = pivot(s, parent, `${name}Pivot`, sub(at, from)); part(s, o, name, P[name], at); return o; }, O = [0, 0, 0], neck = [0, NECK, -0.06];
+  part(s, root, 'Body', P.Body); const head = hang(root, O, 'Head', neck); hang(head, neck, 'Key', [box([k.edge.slice(0, 3), ...k.edge.map((v) => [v, v, v])]).c[0], KEY, -0.065]);
+  for (const [id, q] of [['L', -1], ['R', 1]]) { const A = [q * SX, 0.17, -0.06], E = [q * E0[0], E0[1], E0[2]], H = [q * 0.16, HIP, -0.058], K = [q * 0.16, -0.5, -0.063]; hang(hang(root, O, `Arm${id}`, A), A, `Fore${id}`, E); hang(hang(root, O, `Leg${id}`, H), H, `Shin${id}`, K); }
+  s.node.dispose(); await io.write(path.join(out, 'robot.glb'), s.doc);
+}
+const jobs = { fan, teeth, jack, robot }, only = process.argv.slice(4); await Promise.all(Object.keys(jobs).filter((n) => !only.length || only.includes(n)).map((n) => jobs[n]()));
