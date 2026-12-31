@@ -184,7 +184,7 @@ export const parts = {
   /** The belt meets the bench without two surfaces fighting for the same pixels, still and moving, at three window sizes. */
   async conveyor(ok) {
     const t = await open(); for (const [width, height] of [[1024, 768], [1280, 720], [1920, 1080]]) {
-      await t.page.setViewportSize({ width, height }); await t.page.waitForFunction((w) => { const c = document.querySelector('canvas'), a = __WH.game.stage.camera.aspect; return innerWidth === w && c.width >= w && Math.abs(a - innerWidth / innerHeight) < 0.01 && Math.abs(c.width / c.height - a) < 0.01; }, width); await t.ev(() => { __WH.night(3); __WH.clearBelt(); __WH.game.floor.quiet = true; }); await t.run(2.6);
+      await t.page.setViewportSize({ width, height }); await t.page.waitForFunction((w) => { const c = document.querySelector('canvas'), a = __WH.game.stage.camera.aspect; return innerWidth === w && c.width >= w && Math.abs(a - innerWidth / innerHeight) < 0.01 && Math.abs(c.width / c.height - a) < 0.01; }, width); await t.ev(() => { __WH.night(3); __WH.clearBelt(); __WH.game.floor.quiet = true; __WH.game.workshop.crew.all.forEach((q) => (q.root.visible = false));   /* the supervisor stands behind the joint and moves */ }); await t.run(2.6);
       for (const moving of [true, false]) {
         if (!moving) await t.ev(() => Object.defineProperty(__WH.shift, 'beltV', { get: () => 0, set() {}, configurable: true }));
         const a = await t.at({ x: -4.4, y: 0, z: -1 }), n = await t.ev(async ([x, y, w, h]) => {
