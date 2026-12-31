@@ -21,7 +21,7 @@ export function install(game) {
     /** Advances the game without drawing (transforms are still refreshed, as a frame would), for slow software-rendered test machines. */
     run(sec) { api.lazy(); for (let t = 0; t < sec - 1e-6; t += 1 / 30) { api.time += Math.min(1 / 30, sec - t); game.step(Math.min(1 / 30, sec - t)); } game.stage.scene.updateMatrixWorld(); }, time: 0,
     /** Stops drawing (and real-time stepping); draw() renders one frame on demand. */
-    lazy() { if (api.real) return; api.real = game.stage.render.bind(game.stage); game.stage.render = () => {}; game.loop = () => {}; game.input.clock = () => api.time * 1000; }, draw() { api.lazy(); game.step(0.001); api.real(); },
+    lazy() { if (api.real) return; game.stage.lazy = game.stage.open = true; api.real = game.stage.render.bind(game.stage); game.stage.render = () => {}; game.loop = () => {}; game.input.clock = () => api.time * 1000; }, draw() { api.lazy(); game.step(0.001); api.real(); },
     screen(o) { return game.floor.screen(o); }, guide() { return next(game.shift, game.floor); }, colliders(on = !api.boxes) { on ? showColliders() : (api.boxes?.removeFromParent(), api.boxes = null); }, event(id) { game.shift.startEvent(id); }, models: modelIds,
   };
   /** Everything solid on the bench: machines orange, presents green, held ones blue. Redrawn every frame. */

@@ -221,7 +221,7 @@ export class Workshop {
     // the incident board
     const s = this.board = group(r, 5.05, 2.05, BACK + 0.4); put(s, geo.box(1.5, 1.05, 0.08), 'woodDark'); this.boardFace = put(s, new THREE.PlaneGeometry(1.4, 0.95), new THREE.MeshStandardMaterial({ roughness: 0.8 }), [0, 0, 0.05]); this.incident(0);
     // rug by the tree, paper rolls in a stand
-    const rug = put(r, new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshStandardMaterial({ map: loadTexture('rug.png'), roughness: 1, color: '#c9b8a8' }), [-5.35, DECK + 0.008, -3.0], [-Math.PI / 2, 0, 0], [1.25, 0.7, 1]); rug.receiveShadow = true;
+    const rug = put(r, new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshStandardMaterial({ map: loadTexture('rug.webp'), roughness: 1, color: '#c9b8a8' }), [-5.35, DECK + 0.008, -3.0], [-Math.PI / 2, 0, 0], [1.25, 0.7, 1]); rug.receiveShadow = true;
     const k = group(r, 0.95, DECK, -4.75); put(k, geo.box(0.8, 0.5, 0.5), 'wood', [0, 0.25, 0]); for (let i = 0; i < 6; i++) put(k, geo.cyl(0.075, 0.075, 1.15, 9), paperMat(i % 5), [-0.26 + (i % 3) * 0.26, 0.82 + (i % 2) * 0.14, -0.08 + (i > 2 ? 0.18 : 0)], [rnd(-0.1, 0.1), 0, rnd(-0.14, 0.14)]);
     r.add(bake(k));
   }

@@ -11,7 +11,11 @@ import { isCard } from '../config/handling.js';
 import { clamp, lerp, smooth, easeOutBack, damp } from '../core/util.js';
 
 const A = new THREE.Vector3(), FUR = { cat: '#d9772e', goose: 'white', frog: '#6da83c', raccoon: '#5b5c60', hedgehog: '#7d3026', crab: '#c4452c' }, RAY = new THREE.Raycaster(), OUT = new THREE.Vector3(0, 0, 1);
-const airEye = 0.05;
+const airEye = 0.05, M4 = new THREE.Matrix4();
+const arrow = (parent) => {
+  const o = group(parent), m = new THREE.MeshBasicMaterial({ color: '#e39a17', transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }), s = new THREE.Shape([[-0.13, 0.026], [0.02, 0.026], [0.02, 0.075], [0.13, 0], [0.02, -0.075], [0.02, -0.026], [-0.13, -0.026]].map(([x, y]) => new THREE.Vector2(x, y)));
+  for (const g of [new THREE.ShapeGeometry(s), new THREE.RingGeometry(0.04, 0.062, 24)]) { const q = new THREE.Mesh(g, m); q.renderOrder = 9; o.add(q); } o.userData.m = m; return o;
+};
 
 export class StationView {
   constructor(scene, i) {
@@ -48,6 +52,11 @@ export class StationView {
   /** How far the held spot has travelled along its own path, judged by where it would be closest to the pointer. */
   track(hold, x, y, screen) {
     const q = this.parcel?.panels[hold.id]; if (!q) return 0; const t0 = hold.t ?? 0;
+    if (q.sheet?.soft) {
+      // loose paper: how far the hand has gone roughly the right way. Wandering sideways or past the end costs nothing
+      const [a, b] = this.straight(hold.id, q, hold).map((v) => ({ ...screen(v) })), px = innerHeight / 720, l = Math.hypot(b.x - a.x, b.y - a.y) || 1, L = clamp(l * 0.84, 48 * px, 140 * px); hold.o ??= { x, y, t: t0, ways: [[(b.x - a.x) / l, (b.y - a.y) / l], ...(hold.id === 'T' ? [[0, 1], [0, -1]] : [])] };
+      const X = x - hold.o.x, Y = y - hold.o.y, D = Math.hypot(X, Y), go = D < 1 ? 0 : Math.max(...hold.o.ways.map(([u, v]) => D * clamp(((X * u + Y * v) / D) * 1.4, 0, 1))), t = clamp(hold.o.t + go / L, 0, 1); hold.best = Math.max(t, hold.best ?? t0); if (hold.best - t < 0.07) return hold.best; hold.best = t + 0.069; return t;
+    }
     const pull = this.straight(hold.id, q, hold); if (pull) { const [a, b] = pull.map((v) => screen(v)), L = (b.x - a.x) ** 2 + (b.y - a.y) ** 2; hold.o ??= { x, y, t: t0 }; return clamp(hold.o.t + ((x - hold.o.x) * (b.x - a.x) + (y - hold.o.y) * (b.y - a.y)) / L, 0, 1); }   // turned like a tap: down towards you
     let best = t0, d = 1e9;
     for (let k = -6; k <= 9; k++) { const t = clamp(t0 + k * 0.022, 0, 1), s = screen(this.world(q.point(hold.row, hold.col, t, A))), e = Math.hypot(s.x - x, s.y - y) + Math.abs(k) * 0.05; if (e < d - 0.01) { d = e; best = t; } }
@@ -70,13 +79,21 @@ export class StationView {
   turn(q) { const x = q.s * (q.half + 0.22); return [this.world(new THREE.Vector3(x, q.rad * 1.9, q.rad * 0.3)), this.world(new THREE.Vector3(x, 0, q.rad + 0.42))]; }
   /** Ends, gathers and twists take one straight pull, whatever arc the sheet itself describes. Null: follow the paper. */
   straight(id, q, hold) {
-    if (q.twist) return this.turn(q.twist); const end = q.sheet?.ids.indexOf(id) > 1 && 'square' in q.sheet; if (!end && id[0] !== 'G' && id !== 'T') return null; const { h, d } = this.dim, [row, col] = hold ? [hold.row, hold.col] : q.grips[0], a = q.point(row, col, 0, new THREE.Vector3());
+    if (q.twist) return this.turn(q.twist);
+    if (q.sheet?.soft) { const [r, c] = hold ? [hold.row, hold.col] : q.grips[0], a = this.world(q.point(r, c, 0, new THREE.Vector3())), H = this.dim.h, b = this.world(id === 'T' ? new THREE.Vector3(0, H + 0.1, 0.05) : new THREE.Vector3(0, H * 0.72, this.dim.d * 0.4)), l = a.distanceTo(b); return [a, l < 0.6 ? a.clone().lerp(b, 0.6 / Math.max(l, 0.1)) : b]; } const end = q.sheet?.ids.indexOf(id) > 1 && 'square' in q.sheet; if (!end && id[0] !== 'G' && id !== 'T') return null; const { h, d } = this.dim, [row, col] = hold ? [hold.row, hold.col] : q.grips[0], a = q.point(row, col, 0, new THREE.Vector3());
     if (end || id === 'T') return [this.world(a.clone()), this.world(a.clone().add(A.set(0, -Math.max(0.36, h * 0.42), 0.1 * (id === 'T' ? 1 : Math.sign(a.z)))))];
     const far = id === 'G3', b = far ? new THREE.Vector3(a.x * 0.3, h * 0.62, d * 0.5 + 0.1) : new THREE.Vector3(0, h, 0); return [this.world(a), this.world(b)];
   }
   /** A run of points a grabbed edge passes through, for the ghost hand. */
   path(id, n = 14) { const q = this.parcel?.panels[id]; if (!q) return null; const pull = this.straight(id, q); if (pull) { const [a, b] = pull; return Array.from({ length: n + 1 }, (_, i) => a.clone().lerp(b, i / n)); } const [row, col] = q.grips[0]; return Array.from({ length: n + 1 }, (_, i) => this.world(q.point(row, col, (i / n) * 0.96, new THREE.Vector3()))); }
 
+  /** When the hand hesitates over loose paper: a small arrow runs from the free edge to where it wants to go, and a dot waits there. */
+  point(dt, id, want) {
+    this.idle = want && id && id === this.asked ? (this.idle || 0) + dt : 0; this.asked = id; const show = this.idle > 1.1; if (!this.arrow) { if (!show) return; this.arrow = arrow(this.root); }
+    const o = this.arrow, m = o.userData.m; m.opacity = damp(m.opacity, show ? 0.85 : 0, show ? 6 : 14, dt); o.visible = m.opacity > 0.02; if (!show) return;
+    const pull = this.straight(id, this.parcel.panels[id]), [a, b] = pull.map((v) => this.root.worldToLocal(v)), n = OUT.clone().set(0, 0.62, 0.78), x = b.clone().sub(a), l = x.length(); x.addScaledVector(n, -x.dot(n)).normalize(); const y = n.clone().cross(x), u = (this.idle * 0.7) % 1, [tip, dot] = o.children;
+    tip.quaternion.setFromRotationMatrix(M4.makeBasis(x, y, n)); tip.position.copy(a).lerp(b, 0.1 + 0.62 * smooth(u)).addScaledVector(n, 0.22); tip.scale.setScalar(Math.max(0.01, Math.sin(Math.min(1, u * 1.15) * Math.PI) ** 0.4)); dot.quaternion.copy(tip.quaternion); dot.position.copy(b).addScaledVector(n, 0.24); dot.scale.setScalar(1 + Math.sin(this.idle * 5) * 0.12);
+  }
   /** Holes, then the stamp, `t` seconds after the last fold. They sit on the paper wherever it ended up. */
   sign(t) {
     const L = this.parcel?.live; if (!L) return; if (!this.wrapped) { L.g.visible = false; return; }
@@ -95,7 +112,7 @@ export class StationView {
     }
     this.lid = cards ? smooth(lid / cards) : 0; 
     if (!papered) all = 0; if (all && !this.wrapped) { this.wrapped = true; this.pop = 1; this.liveT = 0; } if (!all) this.wrapped = false;
-    const sheet = p.sheet, boxed = (!p.crate || g.contained) && !!papered, hot = h.side || this.hover; if (sheet.top !== undefined && st.top) sheet.top = h.side && sheet.ids.indexOf(h.side) < 2 ? h.side : st.top;
+    const sheet = p.sheet, boxed = (!p.crate || g.contained) && !!papered, hot = h.side || this.hover; if (sheet.top !== undefined && st.top && sheet.ids.includes(h.side && sheet.ids.indexOf(h.side) < 2 ? h.side : st.top)) sheet.top = h.side && sheet.ids.indexOf(h.side) < 2 ? h.side : st.top;
     // the cut sheet swings round and slides in under the present
     this.sheetT = clamp(this.sheetT + (boxed && on ? dt / 0.36 : -dt * 9), 0, 1); const come = 0.3 + 0.7 * easeOutBack(this.sheetT, 0.7); sheet.root.visible = this.sheetT > 0.01 && on; sheet.root.rotation.y = (1 - smooth(this.sheetT)) * 1.3;
     for (const [id, q] of Object.entries(p.panels)) {
@@ -104,6 +121,7 @@ export class StationView {
       const can = open.includes(id) && !st.torn[id] && on && st.block <= 0, m = q.edge.material, goal = !can ? 0 : hot === id ? 0.95 : h.side || this.hover ? 0.12 : 0.28 + 0.24 * Math.sin(this.t * 4.5) * hint; m.opacity = damp(m.opacity, goal, 16, dt); q.edge.visible = m.opacity > 0.02; m.color.set(hot === id ? '#fff0b8' : '#ffb03a');
     }
     if (sheet.root.visible) sheet.flush();
+    this.point(dt, open.find((id) => !st.torn[id]), sheet.soft && on && papered && this.sheetT >= 1 && !h.side && st.block <= 0 && !held);
     for (const [id, q] of Object.entries(p.panels)) if (!isCard(id)) { const torn = st.torn[id]; if (torn && !this.tears[id]) this.tears[id] = tear(p.root); const o = this.tears[id]; if (!o) continue; o.visible = !!torn; if (torn) { const [i, j] = q.spot; q.point(i, j, T[id], o.position); const u = q.point(i > 1 ? i - 1 : i + 1, j, T[id], new THREE.Vector3()).sub(o.position), nn = q.point(i, j > 1 ? j - 1 : j + 1, T[id], new THREE.Vector3()).sub(o.position).cross(u).normalize(), away = o.position.clone().sub(A.set(0, this.dim.h * 0.45, 0)); if (nn.dot(away) < 0) nn.negate(); o.quaternion.setFromUnitVectors(OUT, nn); o.position.addScaledVector(nn, 0.03); sheet.dirty = true; } }
     this.sign(this.liveT + dt);
     // tape: short strips already down, and the one being pulled over its edge

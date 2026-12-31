@@ -20,7 +20,7 @@ export const parts = {
     ok('lesson completed with the mouse', await t.ev(() => !__WH.game.lesson && __WH.shift.stats.delivered === 4 && !__WH.shift.tutorial), `${seen.size} messages`);
     const left = await t.ev(() => __WH.shift.timeLeft); await t.run(2); ok('clock runs after the lesson', await t.ev((l) => __WH.shift.timeLeft < l, left));
     // refresh mid-shift: no coins kept, lesson not repeated
-    await t.page.reload(); await t.page.waitForFunction('window.__WH && __WH.models().length === 16'); await t.ev('__WH.game.keepRunning = true; __WH.lazy()'); let s = await save(t);
+    await t.page.reload(); await t.page.waitForFunction('!!window.__WH'); await t.ev('__WH.game.keepRunning = true; __WH.lazy()'); await t.page.waitForFunction('__WH.models().length === 16'); let s = await save(t);
     ok('refreshing mid-shift banks nothing', s.coins === 0 && s.stats.delivered === 0 && s.tutorial === true); await ui(t, 'cont'); await t.run(0.5); await ui(t, 'go'); ok('continue resumes night 1 without the lesson', await t.ev(() => __WH.shift.night === 1 && !__WH.shift.tutorial));
     return t;
   },
@@ -106,7 +106,7 @@ export const parts = {
     // one hat on, one off: the covered side folds, the bare one rips, and nothing is stuck. Pull the paper open, or lift the plant out
     await fresh('cactus'); await t.ev(() => { const s = __WH.shift, g = s.gifts[0], st = s.stations[0]; s.useTool('pad', g, 'left'); __WH.run(0.8); s.place(g, st); __WH.run(1); s.cutPaper(st); __WH.run(0.8); s.fold(st, 'L'); __WH.run(1); });
     const flap = () => t.ev(() => __WH.shift.stations[0].flaps.L.on), was = await flap(), mid = await t.at({ x: 0.2, y: 0.5, z: 0.42 }); await pull(t, line({ x: mid.x - 45, y: mid.y - 15 }, { x: mid.x - 235, y: mid.y + 60 })); await t.run(0.6); ok('folded paper can be pulled open again', was && !(await flap()));
-    await t.ev(() => { __WH.shift.fold(__WH.shift.stations[0], 'L'); __WH.run(1); }); const pot = await part('cactus', 0.14); await pull(t, line(pot, { x: pot.x - 260, y: pot.y + 60 })); await t.run(0.6); ok('a half padded cactus lifts out of its paper', !(await at('cactus')).on); ok('and still ships in the end', await until(t, () => __WH.shift.stats.delivered === 1, 60));
+    await t.ev(() => { __WH.shift.fold(__WH.shift.stations[0], 'L'); __WH.run(1); }); const pot = await part('cactus', 0.14, 0.2); await pull(t, line(pot, { x: pot.x - 260, y: pot.y + 60 })); await t.run(0.6); ok('a half padded cactus lifts out of its paper', !(await at('cactus')).on); ok('and still ships in the end', await until(t, () => __WH.shift.stats.delivered === 1, 60));
     // 8: done properly
     await fresh('cactus'); ok('a padded cactus wraps without a scratch', await until(t, () => __WH.shift.stats.delivered === 1, 60) && !(await seen('punctured')) && await t.ev(() => __WH.shift.stats.perfect === 1));
     // 9 to 11: the cat

@@ -69,7 +69,7 @@
       "usage": "Surface of the wrapping bench"
     },
     {
-      "file": "textures/rug.png",
+      "file": "textures/rug.webp",
       "source": "second-hand",
       "path": "assets/shop/rug.png",
       "usage": "Rug on the workshop floor"

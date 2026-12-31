@@ -126,6 +126,8 @@ const fibre = () => memo('fibre', () => canvasTexture(256, 256, (x, w) => { x.fi
 /** Wrapping paper as a folded sheet: print outside, warm unprinted stock inside. Flat shading keeps every crease a crease. */
 export const paperFront = (i) => memo(`pf${i}`, () => new THREE.MeshStandardMaterial({ map: paperTexture(i), roughnessMap: fibre(), roughness: 0.78, envMapIntensity: 0.55, flatShading: true, side: THREE.FrontSide }));
 export const paperReverse = () => memo('prev', () => new THREE.MeshStandardMaterial({ color: '#eee2c9', roughnessMap: fibre(), roughness: 1, envMapIntensity: 0.4, flatShading: true, side: THREE.BackSide }));
+export const smoothFront = (i) => memo(`ps${i}`, () => { const m = paperFront(i).clone(); m.flatShading = false; return m; });
+export const smoothReverse = () => memo('psr', () => { const m = paperReverse().clone(); m.flatShading = false; return m; });
 export const paperEdge = () => memo('pedge', () => new THREE.LineBasicMaterial({ color: '#f3e8d2', transparent: true, opacity: 0.75 }));
 export const paperMat = (i) => memo(`pm${i}`, () => new THREE.MeshStandardMaterial({ map: paperTexture(i), roughness: 0.62, side: THREE.DoubleSide }));
 export const paperBack = () => memo('pback', () => new THREE.MeshStandardMaterial({ color: '#e9dcc0', roughness: 0.9, side: THREE.BackSide }));

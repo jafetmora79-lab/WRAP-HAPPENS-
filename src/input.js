@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { STATIONS, TOOL_X, TOOL_Z, BOW_HOME, RIBBON_HOME, TAPE_HOME, ROLLS, CHUTE, BELT } from './config/layout.js';
 import { TOOLS } from './config/gifts.js';
-import { FOLD, TAPE, OPPOSITE, isCard } from './config/handling.js';
+import { FOLD, foldOf, TAPE, OPPOSITE, isCard } from './config/handling.js';
 import { S } from './sim/gift.js';
 import { rollsOf } from './view/dispenser.js';
 import { clamp } from './core/util.js';
@@ -54,7 +54,7 @@ export class Input {
     sphere(BOW_HOME.x, 0.18, BOW_HOME.z, 0.4, { k: 'bow' }, wanted('bow')); sphere(RIBBON_HOME.x, 0.2, RIBBON_HOME.z, 0.34, { k: 'ribbon' }, wanted('ribbon')); if (!sh.tape.holder) sphere(TAPE_HOME.x, 0.24, TAPE_HOME.z, 0.4, { k: 'tape' }, wanted('tape'));
     if (sh.level('brake')) sphere(-3.62, 0.45, BELT.z - 0.8, 0.42, { k: 'brake' }, -0.1);
     // folded paper can be pulled open again: whatever lies behind it is out of reach, whatever stands in front of it is not
-    const vague = !best || best.k === 'tool' || (best.k === 'gift' && best.g.station) || (best.k === 'flap' && best.hit.d === undefined);
+    const vague = !best || best.k === 'tool' || (best.k === 'gift' && best.g.station) || (best.k === 'flap' && best.hit.d === undefined && !f.stations[best.st.i].parcel?.sheet.soft);
     if (vague && !this.tool && !filter) for (const st of sh.stations) { const ids = sh.undoable(st), hit = ids.length ? f.stations[st.i].pick(this.ray, ids, this.screen, 0) : null; if (!hit || (best?.k === 'gift' && best.g.station !== st)) continue; const front = this.ray.intersectObject(f.view(st.gift).body, true)[0]; if (!front || front.distance > hit.d) return { k: 'fold', st, id: hit.id, hit }; }
     return best;
   }
@@ -127,7 +127,7 @@ export class Input {
     const goal = sv.track(p.hold, this.m.x, this.m.y, this.screen), step = dt * (6 + sh.level('nimble')); p.hold.t += clamp(goal - p.hold.t, -step, step); h.t = p.hold.t;
     const mark = Math.floor(h.t * 5); if (mark !== p.mark) { p.mark = mark; if (mark > 0) this.floor.sound(isCard(id) ? 'card' : 'rustle'); }
     const trouble = !isCard(id) && !g.secured && g.id !== 'pufferfish' && (g.h.regions ? g.bare.some((r) => g.h.regions[r].flap === id) && h.t > 0.62 : h.t > 0.4);
-    if (trouble || h.t >= FOLD.snap - 0.01 * sh.level('nimble')) { const t = h.t; this.letGo(p); sh.fold(st, id, t, 1); }
+    if (trouble || h.t >= foldOf(st.wrap).snap - 0.01 * sh.level('nimble')) { const t = h.t; this.letGo(p); sh.fold(st, id, t, 1); }
   }
   /** The same path backwards: the fold follows the pointer open, and stays open once it is well past the middle. */
   openFold(p, dt) {
@@ -176,10 +176,10 @@ export class Input {
   up(e) {
     if (e.button !== 0) return; const p = this.press; this.press = null; this.floor.busy = false; if (!p || !this.enabled) return;
     this.move(e); const sh = this.shift, f = this.floor;
-    if (p.moved && p.kind) this.dragging(p, 0.016);
+    if (p.moved && p.kind) this.dragging(p, p.kind === 'flap' ? 0.1 : 0.016);
     if (p.kind === 'gift') { const g = p.t.g; this.held = null; if (g.x > 3.75) f.float(f.above(g), 'Wrap it first', 'bad'); sh.drop(g, this.vel.x * 0.4, this.vel.z * 0.4); return; }
     if (p.kind === 'parcel') { const sv = f.stations[p.st.i], d = sv.drag, x = STATIONS[p.st.i].x + (d?.x || 0), thrown = this.vel.x > 3 && Math.abs(this.vel.z) < this.vel.x * 1.6 && d?.x > 0.35; if (d && (x > 3.45 || thrown)) { const r = sh.dispatch(p.st); if (r === 'jammed') f.float({ x: CHUTE.x, y: 0.7, z: CHUTE.z }, 'Chute blocked', 'bad'); sv.drag = null; } else { sv.drag = null; f.sound('drop'); } return; }
-    if (p.kind === 'flap') { const h = f.stations[p.st.i].hold, t = h.t, id = p.hold.id; this.letGo(p); if (t >= FOLD.enough - 0.03 * sh.level('nimble')) sh.fold(p.st, id, t, clamp((t - 0.55) / 0.36 + 0.05 * sh.level('nimble'), 0, 1)); return; }
+    if (p.kind === 'flap') { const h = f.stations[p.st.i].hold, id = p.hold.id, t = Math.max(h.t, isCard(id) ? 0 : p.hold.best ?? 0); this.letGo(p); const need = isCard(id) ? FOLD : foldOf(p.st.wrap); if (t >= need.enough - 0.03 * sh.level('nimble')) sh.fold(p.st, id, t, clamp((t - need.enough + 0.3) / 0.36 + 0.05 * sh.level('nimble'), 0, 1)); return; }
     if (p.kind === 'fold') { const t = f.stations[p.st.i].hold.t, id = p.hold.id; this.letGo(p); if (t < 0.6) sh.unfold(p.st, id, t); return; }
     if (p.kind === 'tape') {
       const st = p.st, l = sh.level('tape'), h = st && f.stations[st.i].hold;

@@ -22,7 +22,7 @@ export class Stage {
     this.scene.environment = this.env; this.scene.environmentIntensity = LIGHT.env;
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.45, 60);
     this.pos = new THREE.Vector3(...VIEWS.menu.pos); this.look = new THREE.Vector3(...VIEWS.menu.look); this.fov = VIEWS.menu.fov;
-    this.view = 'menu'; this.shake = 0; this.t = 0; this.sway = { x: 0, y: 0 }; this.motion = true; this.quality = 'high';
+    this.open = false; this.view = 'menu'; this.shake = 0; this.t = 0; this.sway = { x: 0, y: 0 }; this.motion = true; this.quality = 'high';
     addEventListener('resize', () => this.resize()); this.resize();
   }
   setQuality(q) {
@@ -53,5 +53,14 @@ export class Stage {
     if (Math.abs(c.fov - this.fov) > 0.001) { c.fov = this.fov; c.updateProjectionMatrix(); }
     this.hero?.update(dt, mouse, this.view === 'menu', !this.motion || CALM.matches);
   }
-  render() { if (this.hero?.k > 0) this.hero.render(this.renderer, this.scene, this.camera); else this.renderer.render(this.scene, this.camera); }
+  /** Compiles shaders without holding up the page and uploads the pictures of `obj`, or of everything on show. */
+  async warm(obj) {
+    const r = this.renderer, tex = new Set(), take = (root) => root.traverse((m) => { for (const x of [m.material].flat()) if (x) for (const v of Object.values(x)) if (v?.isTexture && (v.image?.complete ?? v.image)) tex.add(v); });
+    const jobs = obj ? [r.compileAsync(obj, this.camera, this.scene)] : [r.compileAsync(this.scene, this.camera), ...(this.hero && this.view === 'menu' ? [r.compileAsync(this.hero.scene, this.hero.cam)] : [])]; take(obj ?? this.scene); if (!obj && this.hero) take(this.hero.scene);
+    let t = performance.now(); for (const x of tex) { r.initTexture(x); if (performance.now() - t > 7) { await new Promise((ok) => setTimeout(ok)); t = performance.now(); } } await Promise.all(jobs).catch(() => {});
+  }
+  /** Puts the camera where it belongs at once; `approach` then lets it drift the last step in. */
+  settle() { this.go(this.view, true); if (this.hero && this.view !== 'menu') this.hero.k = 0; }
+  approach() { if (!this.motion || CALM.matches) return; const v = VIEWS[this.view]; this.pos.y += 0.35; this.pos.z += 0.8; this.fov = this.fovFor(v) + 2; }
+  render() { if (this.open === false) return; if (this.hero?.k > 0) this.hero.render(this.renderer, this.scene, this.camera); else this.renderer.render(this.scene, this.camera); }
 }

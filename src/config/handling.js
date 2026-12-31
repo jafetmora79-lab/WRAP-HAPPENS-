@@ -17,8 +17,8 @@ export const PROFILES = {
   crate: { stages: [['lid', ['cL', 'cR', 'cF', 'cB']], ...boxed('L', 'R', 'F', 'B')] },
   round: { stages: [['gather', ['G0', 'G1', 'G2', 'G3']]] },
   roll: { stages: [['roll', ['O']], ['tape', 1], ['twist', ['TL', 'TR']]] },
-  tall: { stages: [['sides', ['L', 'R']], ['tape', 1], ['neck', ['T']]] },
-  soft: { stages: [['sides', ['L', 'R']], ['tape', 1], ['neck', ['T']]] },
+  tall: { stages: [['sides', ['L', 'R']], ['tape', 1], ['neck', ['T']]], fold: { snap: 0.82, enough: 0.7 } },
+  soft: { stages: [['sides', ['L', 'R']], ['neck', ['T']]], fold: { snap: 0.78, enough: 0.65 } },       // the ribbon alone holds a pouch
 };
 const plans = {};
 /** The same list with a running count of strips: [{ name, ids, tapes }]. A giant takes `extra` more strips on its first seam. */
@@ -58,3 +58,5 @@ export const isCard = (id) => id[0] === 'c';
 /** Tape: how close to the seam the strip catches and how far a full strip is pulled (pixels on a 720 high screen), and the share that holds. */
 export const TAPE = { near: 34, pull: 44, enough: 0.25 };
 export const FOLD = { snap: 0.95, enough: 0.85, ribbon: 0.8 };       // how far a drag must go: snaps by itself, counts on release, share of the way round
+/** The same for one parcel: loose paper round odd shapes asks for less. */
+export const foldOf = (wrap) => PROFILES[wrap]?.fold || FOLD;

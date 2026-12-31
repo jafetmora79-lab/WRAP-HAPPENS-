@@ -2,7 +2,7 @@
 // (sheet.js), cut to the outline of the present that is really lying there: nothing gets squeezed to fit its paper.
 import * as THREE from 'three';
 import { geo, put, group, ribbonMat, shadows, canvasTexture } from './kit.js';
-import { Boxed, Gather, Rolled } from './sheet.js';
+import { Boxed, Gather, Pouch, Rolled } from './sheet.js';
 import { clamp, lerp, smooth } from '../core/util.js';
 
 const PI = Math.PI, HALF = PI / 2, AIRY = 1.03;           // how much room the paper leaves round the present
@@ -67,6 +67,14 @@ function reachOf(pts, b, rows = 16, dirs = 32) {
   for (let j = 0; j < M; j++) { const col = R.map((r) => r[j]); for (let i = 0; i < rows; i++) { let best = col[i]; for (let a = 0; a < i; a++) for (let c = i + 1; c < rows; c++) best = Math.max(best, lerp(col[a], col[c], (i - a) / (c - a))); R[i][j] = Math.max(best, 0.03); } }
   return (y, a) => { const f = clamp((y / H) * rows - 0.5, 0, rows - 1), i = Math.floor(f), n = Math.min(rows - 1, i + 1), g = ((a / (2 * PI) + 4) % 1) * M, j = Math.floor(g) % M, q = (j + 1) % M, u = g - Math.floor(g); return lerp(lerp(R[i][j], R[i][q], u), lerp(R[n][j], R[n][q], u), f - i); };
 }
+/** The loose shape a bag of paper takes round a present: seven rounded sections from the floor up, hollows bridged, corners eased. Nothing smaller shows. */
+function envelope(pts, b, K = 6, p = 2.5) {
+  const H = b.h * AIRY, w = [], d = [], bridge = (r) => { const o = [...r]; for (let i = 0; i <= K; i++) for (let x = 0; x < i; x++) for (let y = i + 1; y <= K; y++) o[i] = Math.max(o[i], lerp(r[x], r[y], (i - x) / (y - x))); return o.map((v, i) => Math.max(v, ((o[i - 1] ?? v) + v * 2 + (o[i + 1] ?? v)) / 4)); };
+  for (let i = 0; i <= K; i++) { w[i] = d[i] = 0.05; } for (const q of pts) { const f = ((q[1] - b.lo[1]) / b.h) * K; for (const i of [Math.floor(f), Math.ceil(f)]) if (i >= 0 && i <= K) { w[i] = Math.max(w[i], Math.abs(q[0] - b.x)); d[i] = Math.max(d[i], Math.abs(q[2] - b.z)); } }
+  const W = bridge(w), D = bridge(d.map((v, i) => Math.max(v, w[i] * 0.72))), read = (r, y) => { const f = clamp((y / H) * K, 0, K), i = Math.min(K - 1, Math.floor(f)), u = f - i, a = r[Math.max(0, i - 1)], m = r[i], n = r[i + 1], z = r[Math.min(K, i + 2)]; return Math.max(0.04, m + 0.5 * u * (n - a + u * (2 * a - 5 * m + 4 * n - z + u * (3 * (m - n) + z - a)))); };
+  const over = (x, y, z) => ((Math.abs(x) / read(W, y)) ** p + (Math.abs(z) / read(D, y)) ** p) ** (1 / p); let k = 1; for (const q of pts) k = Math.max(k, over(q[0] - b.x, (q[1] - b.lo[1]) * AIRY, q[2] - b.z)); k = k * 1.03;
+  return (y, a) => k / ((Math.abs(Math.cos(a)) / read(W, y)) ** p + (Math.abs(Math.sin(a)) / read(D, y)) ** p) ** (1 / p);
+}
 /** Without a present to measure, a stand-in the size its settings say. */
 const standIn = ([w, H, d]) => { const out = []; for (const y of [0, H / 2, H]) for (let i = 0; i < 24; i++) { const a = (i / 24) * 2 * PI; out.push([Math.cos(a) * w, y, Math.sin(a) * d]); } return out; };
 
@@ -74,10 +82,15 @@ const standIn = ([w, H, d]) => { const out = []; for (const y of [0, H / 2, H]) 
 export function buildParcel(parent, h, scale, pattern, { giant = 0, pts = null } = {}) {
   const box = h.wrap === 'crate', b = bounds(pts && !box ? pts : standIn(h.fit.map((v) => v * scale))), root = group(parent), rib = ribbonMat(pattern), out = { root, panels: {}, seams: [], ribbons: [], wrap: h.wrap, at: b };
   const ribbon = (list, wd = 0.11) => out.ribbons.push(new Band(root, list, wd, rib, 0.012)); if (!pts || box) pts = standIn(h.fit.map((v) => v * scale));
-  if (h.wrap === 'round' || h.wrap === 'tall' || h.wrap === 'soft') {
-    const round = h.wrap === 'round', H = b.h * AIRY, rho = reachOf(pts, b), neck = round ? 0.07 : 0.06, s = out.sheet = new Gather(root, { H, rho, neck, dome: round, pattern, ids: round ? ['G0', 'G1', 'G2', 'G3'] : ['L', 'R'], own: round ? null : 'T', folds: round ? [] : [[HALF, 0.3]] }); Object.assign(out.panels, s.flaps); out.dim = { w: b.w * 2 * AIRY, h: H, d: b.d * 2 * AIRY };
-    const top = H + (round ? 0.05 : 0.09), ring = (y, r) => Array.from({ length: 41 }, (_, i) => { const a = (i / 40) * 2 * PI - HALF; return [V(Math.cos(a) * r, y, Math.sin(a) * r), V(0, -1, 0), V(Math.cos(a), 0, Math.sin(a))]; }); ribbon(ring(top - 0.012, neck + 0.055), 0.055); ribbon(ring(top + 0.022, neck + 0.05), 0.055);
-    if (!round) for (let i = 0; i <= giant; i++) { const y0 = H * [0.4, 0.22, 0.6][i % 3], at = (u) => clamp(y0 + (u - 0.5) * H * 0.5, 0.1, H * 0.75); out.seams.push({ a: V(0, at(0), rho(at(0), HALF) + 0.03), b: V(0, at(1), rho(at(1), HALF) + 0.03), up: V(0, 0, 1), across: V(1, 0, 0), strip: (u) => { const y = at(u); return Array.from({ length: 11 }, (_, k) => { const x = lerp(-0.18, 0.18, k / 10), a = Math.atan2(rho(y, HALF), x), r = rho(y, a) + 0.036; return [V(Math.cos(a) * r, y, Math.sin(a) * r), V(0, 1, 0), V(Math.cos(a), 0, Math.sin(a))]; }); } }); }
+  if (h.wrap === 'tall' || h.wrap === 'soft') {
+    const H = b.h * AIRY, rho = envelope(pts, b), neck = 0.06, s = out.sheet = new Pouch(root, { H, rho, neck, pattern, ids: ['L', 'R', 'T'], width: Math.max(0.86, b.w * 1.9), back: Math.max(0.66, b.d * 1.9) }); Object.assign(out.panels, s.flaps); out.dim = { w: rho(H * 0.5, 0) * 2, h: H, d: rho(H * 0.5, HALF) * 2 };
+    const top = s.tie, ring = (y, r) => Array.from({ length: 41 }, (_, i) => { const a = (i / 40) * 2 * PI - HALF; return [V(Math.cos(a) * r, y, Math.sin(a) * r), V(0, -1, 0), V(Math.cos(a), 0, Math.sin(a))]; }); ribbon(ring(top - 0.004, neck + 0.05), 0.055); ribbon(ring(top + 0.03, neck + 0.045), 0.055);
+    // the seam runs up the free edge of whichever side lies on top
+    const edge = () => HALF + (s.top === 'L' ? -s.ov : s.ov), on = (y, a) => rho(y, a) + 0.046; for (let i = 0; i <= giant; i++) { const y0 = H * [0.42, 0.24, 0.62][i % 3], at = (u) => clamp(y0 + (u - 0.5) * H * 0.5, 0.1, H * 0.78), P = (u) => { const y = at(u), a = edge(), r = on(y, a); return V(Math.cos(a) * r, y, Math.sin(a) * r); }; out.seams.push({ get a() { return P(0); }, get b() { return P(1); }, up: V(0, 0, 1), across: V(1, 0, 0), strip: (u) => { const y = at(u), a0 = edge(), r0 = on(y, a0); return Array.from({ length: 11 }, (_, k) => { const a = a0 - lerp(-0.18, 0.18, k / 10) / r0, r = on(y, a); return [V(Math.cos(a) * r, y, Math.sin(a) * r), V(0, 1, 0), V(Math.cos(a), 0, Math.sin(a))]; }); } }); }
+    out.bowAt = V(0, top + 0.012, neck + 0.08); out.bowTilt = 1.15; out.line = [V(-neck - 0.3, top, 0.1), V(neck + 0.3, top, 0.1)];
+  } else if (h.wrap === 'round') {
+    const H = b.h * AIRY, rho = reachOf(pts, b), neck = 0.07, s = out.sheet = new Gather(root, { H, rho, neck, dome: true, pattern, ids: ['G0', 'G1', 'G2', 'G3'], own: null }); Object.assign(out.panels, s.flaps); out.dim = { w: b.w * 2 * AIRY, h: H, d: b.d * 2 * AIRY };
+    const top = H + 0.05, ring = (y, r) => Array.from({ length: 41 }, (_, i) => { const a = (i / 40) * 2 * PI - HALF; return [V(Math.cos(a) * r, y, Math.sin(a) * r), V(0, -1, 0), V(Math.cos(a), 0, Math.sin(a))]; }); ribbon(ring(top - 0.012, neck + 0.055), 0.055); ribbon(ring(top + 0.022, neck + 0.05), 0.055);
     out.bowAt = V(0, top + 0.005, neck + 0.085); out.bowTilt = 1.15; out.line = [V(-neck - 0.3, top, 0.1), V(neck + 0.3, top, 0.1)];
   } else if (h.wrap === 'roll') {
     const hw = b.w + 0.025, rad = (Math.max(b.h, b.d * 2) / 2) * AIRY, s = out.sheet = new Rolled(root, { hw, rad, pattern }); Object.assign(out.panels, s.flaps); out.rad = rad; out.turns = s.turns; out.dim = { w: hw * 2, h: rad * 2, d: rad * 2 };

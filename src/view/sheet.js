@@ -2,10 +2,11 @@
 // its print comes from), bent by a few exact rules into tubes, triangles, pleats and twists. Nothing here is simulated; every
 // pose follows from how far each flap has been pulled, so paper can be folded, let go and opened again and always lies the same.
 //   Boxed   a tube round a silhouette, both ends folded in: triangles and flaps on a box, pleats to the middle on anything round
+//   Pouch   a loose bag round something soft or tall: two sides swing up on their hinge at the foot, overlap in front, then the top is pinched
 //   Gather  drawn up all round something upright and pinched into a neck
 //   Rolled  wound round something long, both ends twisted
 import * as THREE from 'three';
-import { group, paperFront, paperReverse, paperEdge } from './kit.js';
+import { group, paperFront, paperReverse, paperEdge, smoothFront, smoothReverse } from './kit.js';
 import { clamp, lerp, smooth } from '../core/util.js';
 
 const PI = Math.PI, HALF = PI / 2, FAR = new THREE.Sphere(new THREE.Vector3(), 9), P = new THREE.Vector3(), HOT = '#ffb03a';
@@ -143,5 +144,49 @@ export class Rolled extends Sheet {
     const X = this.X[i], s = X < 0 ? -1 : 1, q = clamp((Math.abs(X) - this.hw) / this.ends, 0, 1), t = this.T[s < 0 ? 'TL' : 'TR'] ?? 0, up = this.T.O ?? 0, lay = up * (j / this.M) * 0.012; let [z, y] = this.R[j]; let x = X;
     if (up > 0.5) { const cy = this.rad, dz = z, dy = y - cy, r = Math.hypot(dz, dy), a = Math.atan2(dy, dz), k = smooth(t) * smooth(clamp((up - 0.9) * 10, 0, 1)); let R = r + lay * smooth(clamp((up - 0.6) * 4, 0, 1)), b = a; if (q > 0) { const pinch = smooth(clamp(q / 0.42, 0, 1)), fan = clamp((q - 0.5) / 0.5, 0, 1), shut = lerp(lerp(this.rad, 0.026, pinch), 0.15, fan ** 1.6), ridge = (j % 3 ? 0.16 : -0.34) * pinch; R = lerp(R * (1 + q * 0.05), shut * (1 + ridge) + lay, k); b = a + k * (pinch * 2.4 + fan * 0.5) * s; x -= s * k * q * 0.05; } z = Math.cos(b) * R; y = cy + 0.004 + Math.sin(b) * R; }
     return out.set(x, y, z);
+  }
+}
+
+const Fo = new THREE.Vector3(), Vo = new THREE.Vector3(), Ve = new THREE.Vector3();
+/** Paper hinged at the foot of the present. Every point of it only ever swings between where it lies on the desk and where it
+ *  rests on the envelope, so neighbours stay neighbours and nothing can cross the present on the way. */
+export class Pouch extends Sheet {
+  /** rho(y, a): the envelope; ids: left, right, top. */
+  constructor(parent, { H, rho, ids, pattern, neck = 0.06, width = 0.86, back = 0.62 }) {
+    super(); const N = 108, B = 11, OV = this.ov = 0.27; Object.assign(this, { H, rho, ids: ids.slice(0, 2), own: ids[2], N, neck, soft: true, top: ids[1] }); const S = (a) => rho(H, a), q0 = 3;
+    this.tie = H + 0.13; this.ang = (j) => HALF - OV + (j / N) * 2 * (PI + OV);
+    // [radius, height] up one column, shut and with the top still open; and the same point on the desk
+    const front = rho(0, HALF), zf = front + 0.12, lift = Math.atan2(zf, width), box = (a) => { const c = Math.cos(a), s = Math.sin(a); return 1 / ((Math.abs(c) / width) ** 7 + (Math.abs(s) / (s > 0 ? Math.max(zf * 1.05, 0.3) : back)) ** 7) ** (1 / 7); };
+    this.C = Array.from({ length: N + 1 }, (_, j) => {
+      const a = this.ang(j), r0 = rho(0, a) * 0.97, s = S(a), shut = [[0, 0.004], [r0 * 0.55, 0.004], [r0, 0.006]], bag = []; for (let i = 0; i <= B; i++) { const y = lerp(0.035, H, i / B); shut.push([rho(y, a), y]); }
+      shut.push([lerp(s, neck, 0.42), H + 0.045], [lerp(s, neck, 0.82), H + 0.09], [neck, this.tie], [neck * 1.04, this.tie + 0.035]); for (let k = 1; k <= 4; k++) { const q = k / 4; shut.push([neck + 0.14 * q ** 1.4, this.tie + 0.035 + 0.15 * q]); }
+      shut.forEach((p, i) => { const q = Math.max(0, i - (q0 + B)) / 8; bag.push(q ? [s * (1 + 0.05 * q), H + 0.27 * q] : p); });
+      const A = PI - lift + (j / N) * (PI + 2 * lift), R = box(A), rise = Math.max(0, -Math.sin(A)), end = [Math.cos(A) * R, 0.014 + rise ** 3 * 0.3, Math.sin(A) * R]; return { a, f: j / N, shut, bag, end, left: 1 - smooth(clamp((j / N - 0.35) / 0.3, 0, 1)) };
+    });
+    const nr = this.C[0].shut.length - 1, mean = (rho(H * 0.5, 0) + rho(H * 0.5, HALF)) / 2; this.nr = nr; this.body = q0 + B; const up = [0]; for (let i = 1; i <= nr; i++) { const c = this.C[N >> 2].shut; up.push(up[i - 1] + Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1])); }
+    // print runs round and up: how the sheet was laid down, and it never moves on the paper again
+    this.build(parent, nr, N, (i, j) => [-(this.C[j].a - HALF) * mean, up[i]], pattern, {}); this.a.material = smoothFront(pattern); this.b.material = smoothReverse(); this.g.computeVertexNormals();
+    // the middle of the sheet, where every fold meets under the present, lies flat
+    const flat = new THREE.CircleGeometry(1, 48).rotateX(-HALF), fp = flat.attributes.position; for (let i = 1; i < fp.count; i++) { const a = Math.atan2(fp.getZ(i), fp.getX(i)), r = rho(0, a) * 0.95; fp.setXYZ(i, Math.cos(a) * r, 0, Math.sin(a) * r); } this.mid = new THREE.Mesh(flat, this.b.material); this.mid.position.y = 0.0125; this.mid.receiveShadow = true; this.a.parent.add(this.mid);
+    const at = (f) => Math.round(f * N), rim = (a, b) => Array.from({ length: at(b) - at(a) }, (_, k) => [nr - 1, at(a) + k]), hold = (l) => l.map((f) => [nr, at(f)]), mid = 9; this.flaps = {
+      [ids[0]]: new Flap(this, ids[0], { grips: [...hold([0.12, 0.03, 0.2, 0.28, 0.36, 0.07, 0.16]), [nr - 6, at(0.12)]], spot: [mid, at(0.1)], edge: rim(0, 0.44) }),
+      [ids[1]]: new Flap(this, ids[1], { grips: [...hold([0.88, 0.97, 0.8, 0.72, 0.64, 0.93, 0.84]), [nr - 6, at(0.88)]], spot: [mid, at(0.9)], edge: rim(0.56, 1) }),
+      [ids[2]]: new Flap(this, ids[2], { grips: [...hold([0.84, 0.16, 0.95, 0.05, 0.72, 0.28]), [this.body + 2, at(0.9)], [this.body + 2, at(0.1)]], spot: [this.body - 1, at(0.94)], edge: rim(0, 1) }) };
+  }
+  flush() { if (!this.dirty) return; super.flush(); this.g.computeVertexNormals(); this.mid.scale.setScalar(this.grow || 1e-3); }
+  dispose() { super.dispose(); this.mid.geometry.dispose(); }
+  pose() { const [l, r] = this.ids; this.tl = this.T[l] ?? 0; this.tr = this.T[r] ?? 0; this.wl = this.W[l] ?? 0; this.wr = this.W[r] ?? 0; this.to = smooth(this.T[this.own] ?? 0); }
+  owns(id, i, j) { if (id === this.own) return i > this.body - 3 ? [Math.max(i, this.body + 2), j] : null; const f = j / this.N; return i > 2 && (id === this.ids[0] ? f < 0.5 : f > 0.5) ? [this.nr, j] : null; }
+  at(i, j, out) {
+    const c = this.C[j], t = lerp(this.tr, this.tl, c.left), s = Math.max(0, (i - 2) / (this.nr - 2)), k = i < 3 ? t : smooth(clamp(t * 1.3 - s * 0.3, 0, 1)), S = c.shut[i], G = c.bag[i];
+    let r = lerp(G[0], S[0], this.to), y = lerp(G[1], S[1], this.to); const high = clamp((i - this.body + 4) / 6, 0, 1), seam = Math.min(c.f, 1 - c.f), ply = 1 - smooth(clamp((seam - 0.1) / 0.07, 0, 1)), over = (c.f < 0.5 ? this.ids[0] : this.ids[1]) === this.top ? 0.026 : 0;
+    // shallow pleats: a few long even folds, deepest where the most paper is gathered
+    if (i > 2) r += 0.008 + over * ply * (i > this.body + 1 ? 0.6 : 1) + k * (0.5 + 0.5 * Math.cos(c.f * 2 * PI * 18)) * lerp(0.007, i > this.body + 3 ? 0.03 : 0.02, high * lerp(0.35, 1, this.to)) * (1 - ply * 0.6);
+    const ca = Math.cos(c.a), sa = Math.sin(c.a); out.set(ca * r, y + (i < 3 && over ? 0.004 * ply : 0), sa * r); if (i < 3 || k > 0.9999) return out;
+    const f = c.shut[2]; Fo.set(ca * f[0], f[1], sa * f[0]); const curl = c.end[1] * s * s; Vo.set((c.end[0] - Fo.x) * s, curl, (c.end[2] - Fo.z) * s); if (k < 1e-4) return out.copy(Fo).add(Vo).setY(Math.max(0.006, Fo.y + Vo.y));
+    Ve.copy(out).sub(Fo); const lo = Vo.length(), le = Ve.length(); Vo.divideScalar(lo || 1); Ve.divideScalar(le || 1); const w = Math.acos(clamp(Vo.dot(Ve), -1, 1)), n = Math.sin(w) || 1, wob = lerp(this.wr, this.wl, c.left) * (1 - k) * s * 0.25;
+    out.copy(Vo).multiplyScalar(Math.sin((1 - k) * w) / n).addScaledVector(Ve, Math.sin(k * w) / n).multiplyScalar(lerp(lo, le, k)).add(Fo); out.y = Math.max(0.006, out.y + wob);
+    // never through the present
+    if (out.y < this.H) { const R = Math.hypot(out.x, out.z), a = Math.atan2(out.z, out.x), least = this.rho(out.y, a) + 0.008; if (R < least && R > 1e-4) { out.x *= least / R; out.z *= least / R; } } return out;
   }
 }

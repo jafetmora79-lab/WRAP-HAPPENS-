@@ -1,6 +1,7 @@
 // Central GLB loader: cached, normalised, never fatal. A missing file simply means the procedural fallback stays.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MODELS, PEOPLE, DECOR } from '../config/models.js';
 import { KIT_GRADE } from '../config/palette.js';
@@ -8,7 +9,7 @@ import { grade } from './kit.js';
 import { AUTO, autoRig, Rig, POSES } from './rigs.js';
 import { ADAPT, PREPARE, adapt } from './adapters.js';
 
-const loader = new GLTFLoader();
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const ready = new Map();
 const listeners = new Set();
 export const onModel = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };

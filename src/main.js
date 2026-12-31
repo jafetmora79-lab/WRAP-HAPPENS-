@@ -4,7 +4,7 @@ import { Stage } from './view/stage.js';
 import { Workshop } from './view/workshop.js';
 import { Hero } from './view/hero.js';
 import { Snap } from './view/snap.js';
-import { loadModel, onModel } from './view/assets.js';
+import { loadModel, onModel, hasModel } from './view/assets.js';
 import { makeModel } from './view/giftview.js';
 import { upgradeModel } from './view/props.js';
 import { MODELS } from './config/models.js';
@@ -22,6 +22,11 @@ import * as Save from './core/save.js';
 
 const EVENTS = { golden: ['A golden order!', 'Double pay, twice the pressure'], double: ['Santa is watching', 'Double coins'], flicker: ['Who touched the fuse box?', ''], rush: ['Belt rush', 'Somebody leaned on the lever'], batch: ['Bulk order', ''] };
 
+const frames = async (n) => { for (let i = 0; i < n; i++) await new Promise((ok) => { const t = setTimeout(ok, 120); requestAnimationFrame(() => { clearTimeout(t); ok(); }); }); };
+const idle = () => new Promise((ok) => (window.requestIdleCallback ? requestIdleCallback(ok, { timeout: 600 }) : setTimeout(ok, 60)));
+/** The night a present first turns up: the early ones are fetched first. */
+const order = (id) => { const g = Object.values(GIFTS).find((q) => q.model === id), n = NIGHTS.findIndex((q) => g && q.unlocks.includes(g.id)); return n < 0 ? 9 : n; };
+
 class Game {
   constructor() {
     this.settings = Save.loadSettings(); this.save = Save.load(); this.mode = 'menu';
@@ -29,25 +34,49 @@ class Game {
     this.floor = new Floor(this.stage, this.workshop, this.audio, this.snap); this.floor.known = (id) => (this.save?.gifts[id]?.wrapped || 0) + (this.shift?.stats.wrapped[id] || 0);
     this.input = new Input(this.stage.renderer.domElement, this.stage, this.floor);
     this.ui = this.floor.ui = new UI(document.getElementById('ui'), {
-      settings: this.settings, setting: () => this.applySettings(), sound: (n) => this.audio.play(n), menu: () => this.menu(), newGame: () => this.newGame(), cont: () => this.cont(), endless: () => this.play({ endless: true }), list: (from) => this.list(from), display: (id, c) => this.display(id, c), cheer: () => { if (this.show) this.show.hop = 1; },
-      finish: () => this.shift?.finish(), pause: () => this.pause(), resume: () => this.resume(), skip: () => this.endLesson(true), afterSummary: () => this.afterSummary(), buy: (id) => this.buy(id), nextNight: () => this.nextNight(), preview: (id, c) => this.preview(id, c), shopEndless: () => this.shop(),
+      settings: this.settings, setting: () => this.applySettings(), sound: (n) => this.audio.play(n), menu: () => (this.shift ? this.wipe(() => this.menu()) : this.menu()), newGame: () => this.wipe(() => this.newGame()), cont: () => this.wipe(() => this.cont()), endless: () => this.wipe(() => this.play({ endless: true })), list: (from) => this.list(from), display: (id, c) => this.display(id, c), cheer: () => { const q = this.show; if (q) { q.boost = Math.min(15, (q.boost || 0) + 9); q.vy = Math.min(0.8, Math.max(0, q.vy || 0) + 0.6); } },
+      finish: () => this.shift?.finish(), pause: () => this.pause(), resume: () => this.resume(), skip: () => this.endLesson(true), afterSummary: () => this.afterSummary(), buy: (id) => this.buy(id), nextNight: () => this.wipe(() => this.nextNight()), preview: (id, c) => this.preview(id, c), shopEndless: () => this.shop(),
     });
     this.workshop.crew.onSay = (text, at) => this.ui.say(text, () => this.floor.screen(at()));
     this.applySettings();
     addEventListener('pointerdown', () => this.audio.unlock()); addEventListener('keydown', (e) => { this.audio.unlock(); if (e.key === 'Escape' && !e.repeat && !document.querySelector('dialog[open]')) { if (this.mode === 'play') this.pause(); else if (this.mode === 'paused' && this.ui.shown === 'pause') this.resume(); } });
     addEventListener('blur', () => this.mode === 'play' && !this.keepRunning && this.pause()); document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode === 'play') this.pause(); this.audio.hold(document.hidden); });
     onModel((id) => { this.snap.forget(`gift:${id}`); this.snap.forget(`dark:${id}`); clearTimeout(this.refresh); });
-    const loads = Object.keys(MODELS).map((id) => [id, loadModel(id)]), hero = this.stage.hero = new Hero(this.stage), cat = loads.find(([id]) => id === 'cat')[1];
-    // the scene stays dark until its star and its cast have arrived, then fades up: nobody sees a stand-in on the way
-    const crew = new Promise((ok) => { const t0 = performance.now(), look = setInterval(() => { if ((this.workshop.crew.ready && this.workshop.scenery.sack) || performance.now() - t0 > 8000) { clearInterval(look); ok(); } }, 60); });
-    Promise.all([cat.then((real) => { hero.standIn = !real; }), crew]).then(() => requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('lit'))));
+    this.stage.hero = new Hero(this.stage); this.boot();
     this.stage.go('menu', true); this.menu(); this.last = performance.now(); requestAnimationFrame((t) => this.loop(t));
+  }
+  /** First the title: its star, its cast and the shaders they need, then the picture fades up. The other presents follow behind it, one by one. */
+  async boot() {
+    const late = (ms) => new Promise((ok) => setTimeout(ok, ms)), cat = loadModel('cat'), rest = Object.keys(MODELS).filter((id) => id !== 'cat').sort((a, b) => (order(a) - order(b)));
+    await Promise.race([Promise.all([cat.then((real) => { this.stage.hero.standIn = !real; }), this.workshop.ready]), late(12000)]);
+    this.step(0.016); await Promise.race([this.stage.warm(), late(4000)]); this.stage.open = true; await frames(2); document.body.classList.add('lit');
+    const got = []; let k = 0; const lane = async () => { while (k < rest.length) { const id = rest[k++]; if (await loadModel(id)) got.push(this.warmGift(id)); } };
+    await Promise.all([lane(), lane(), lane()]); await Promise.all(got); this.stocked = true;
+  }
+  /** Sends a present to the graphics card while nobody is waiting for it, so its first ride down the belt costs nothing. */
+  async warmGift(id) { await idle(); const g = Object.values(GIFTS).find((q) => q.model === id); if (g) await this.stage.warm(makeModel(g).root); }
+  /** Changes scenes behind a sheet of wrapping paper: it rolls across, everything is set up and drawn behind it, and it is pulled away. */
+  async wipe(fn) {
+    if (this.wiping) return; if (this.stage.lazy) return fn(); this.wiping = true; this.audio.play('slide'); this.audio.play('rustle'); await this.ui.cover();
+    try {
+      fn(); this.stage.settle(); const t0 = performance.now(); const need = this.mode === 'intro' ? Object.keys(MODELS).filter((id) => order(id) < this.shift.night) : []; while (!this.stocked && !need.every(hasModel) && performance.now() - t0 < 9000) await frames(4);
+      await Promise.race([this.stage.warm(), new Promise((ok) => setTimeout(ok, 2500))]);
+      // wait for the room to run smoothly before anybody sees it
+      const t1 = performance.now(); let good = 0, last = t1; for (let i = 0; i < 40 && good < 4; i++) { await frames(1); const now = performance.now(); good = now - last < 45 ? good + 1 : 0; last = now; if (now - t1 > 1200) break; }
+    } finally { this.stage.approach(); this.audio.play('rustle'); this.wiping = false; await this.ui.uncover(); }
   }
   applySettings() { this.audio.apply(); this.stage.motion = this.settings.motion; if (this.stage.quality !== this.settings.quality || !this.qset) { this.qset = true; this.stage.setQuality(this.settings.quality); } Save.saveSettings(this.settings); }
   giftIcon(id, dark) { return this.snap.url(`${dark ? 'dark' : 'gift'}:${id}`, () => { const m = makeModel(GIFTS[id]); m.anim?.({ alert: 0, open: id === 'jack' ? 1 : id === 'umbrella' ? 0.5 : 0, moving: 0, on: 1, spikes: 0, inflate: 0, fall: 0 }, 1, 0.016, { secured: false, speed: 1 }); return m.root; }, 256, { yaw: 0.42, tilt: 0.22, silhouette: dark }); }
   upIcon(id) { return this.snap.url(`up:${id}`, () => upgradeModel(id), 320, { yaw: { brake: 0.5, wrapper: 0.4, golden: 0.3 }[id] ?? 0.5, tilt: ['station', 'double', 'rail', 'wrapper'].includes(id) ? 0.5 : 0.3 }); }
   /** The catalogue's shop window: the machine itself, running, on a turntable. */
-  display(id, canvas) { this.show = null; if (!id) return; const root = upgradeModel(id), box = new THREE.Box3().setFromObject(root, true), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), mid = new THREE.Group(); mid.add(root); root.position.sub(new THREE.Vector3(c.x, 0, c.z)); this.show = { up: root.userData, m: {}, root: mid, canvas, fit: { center: new THREE.Vector3(0, c.y, 0), radius: Math.hypot(Math.hypot(s.x, s.z) / 2, s.y / 2) * 0.92 }, yaw: 0.35, spin: 0.55, t: 0, hop: 0, tilt: 0.3 }; this.turn(canvas); }
+  display(id, canvas) {
+    this.show = null; if (!id) return; const kept = (this.kept ??= new Map()).get(id); if (kept) { this.show = { ...kept, canvas, t: 0, boost: 0, y: 0, vy: 0, drag: undefined }; this.turn(canvas); return; } const root = upgradeModel(id), mid = new THREE.Group(), v = new THREE.Vector3(), all = []; mid.add(root); root.userData.tick(0.016, 0); mid.updateMatrixWorld(true);
+    root.traverse((m) => { const p = m.isMesh && m.geometry.attributes.position; if (p) for (let i = 0; i < p.count; i += p.count > 900 ? 3 : 1) all.push(v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).clone()); });
+    // it turns about the middle of whatever it stands on, and that middle is the middle of the table
+    const lo = Math.min(...all.map((p) => p.y)), h = Math.max(...all.map((p) => p.y)) - lo, foot = new THREE.Box3().setFromPoints(all.filter((p) => p.y < lo + h * 0.14)), c = foot.getCenter(new THREE.Vector3()); root.position.sub(c.setY(lo));
+    const r = Math.max(...all.map((p) => Math.hypot(p.x - c.x, p.z - c.z))), radius = Math.max(h * 0.62, r * 1.06);
+    this.show = { up: root.userData, m: {}, root: mid, canvas, fit: { center: new THREE.Vector3(0, radius * 0.72, 0), radius }, yaw: 0.35, spin: 0.55, t: 0, tilt: 0.3 }; this.kept.set(id, this.show); this.turn(canvas);
+  }
 
   /** Behind every menu a simulated elf keeps working. */
   demo(up) {
@@ -111,7 +140,7 @@ class Game {
     if (this.mode === 'finale' && (this.wait -= dt) <= 0) this.verdict(); this.ui.follow();
     if (this.party > 0) { this.party -= dt; if (Math.random() < dt * 7) this.floor.fx.burst(this.stage.view === 'finale' ? 0.6 + Math.random() * 4.4 : -2.5 + Math.random() * 5, 1.6, this.stage.view === 'finale' ? -1.4 - Math.random() * 1.6 : Math.random(), ['#c23a30', '#3f7a4c', '#f1e3c6', '#e0ac3e'], 24, { up: 4, gravity: 3.4, life: 2, size: 0.09 }); }
     this.stage.update(dt, this.input.m);
-    if (this.show) { const q = this.show; q.t += dt; if (q.drag === undefined) q.yaw += dt * q.spin; if (q.up) { q.hop = Math.max(0, q.hop - dt * 1.3); q.yaw += dt * 11 * q.hop * q.hop; const k = Math.sin(q.hop * Math.PI); q.root.position.y = k * 0.12; q.root.scale.setScalar(1 + k * 0.1); q.up.tick(dt, q.t); this.snap.draw(q.root, q.canvas, { yaw: q.yaw, tilt: q.tilt, fit: q.fit }); this.stage.render(); return; } q.m.mixer?.update(dt); q.m.rig?.update(dt, { anim: 'idle', t: q.t, v: 0, gait: 0, alert: 0, spikes: 0, open: 0, y: 0 }, !!q.m.mixer); q.m.anim?.({ alert: 0, open: ['jack', 'umbrella'].includes(this.ui.cur) ? 0.5 + 0.5 * Math.sin(q.t * 1.5) : 0, moving: 1, on: 1, spikes: 0, inflate: 0, fall: 0 }, q.t, dt, { secured: false, speed: 0.5 }); this.snap.draw(q.root, q.canvas, { yaw: q.yaw, tilt: 0.2, fit: q.fit }); }
+    if (this.show) { const q = this.show; q.t += dt; if (q.drag === undefined) q.yaw += dt * q.spin; if (q.up) { q.yaw += dt * (q.boost ||= 0); q.boost *= Math.exp(-dt * 3.2); q.vy = (q.vy || 0) - dt * (6 + (q.y || 0) * 20); q.y = (q.y || 0) + q.vy * dt; if (q.y <= 0) { q.y = 0; q.vy = 0; } q.root.position.y = q.y; q.root.scale.setScalar(1 + q.y * 0.5); q.up.tick(dt, q.t); this.snap.draw(q.root, q.canvas, { yaw: q.yaw, tilt: q.tilt, fit: q.fit }); this.stage.render(); return; } q.m.mixer?.update(dt); q.m.rig?.update(dt, { anim: 'idle', t: q.t, v: 0, gait: 0, alert: 0, spikes: 0, open: 0, y: 0 }, !!q.m.mixer); q.m.anim?.({ alert: 0, open: ['jack', 'umbrella'].includes(this.ui.cur) ? 0.5 + 0.5 * Math.sin(q.t * 1.5) : 0, moving: 1, on: 1, spikes: 0, inflate: 0, fall: 0 }, q.t, dt, { secured: false, speed: 0.5 }); this.snap.draw(q.root, q.canvas, { yaw: q.yaw, tilt: 0.2, fit: q.fit }); }
     this.stage.render();
   }
 }
