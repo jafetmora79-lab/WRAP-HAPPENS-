@@ -156,7 +156,7 @@ export class Floor {
     for (const sv of this.stations) {
       const st = sh.stations[sv.i]; sv.root.visible = !!st; if (!st) continue;
       if (sv.preview) { const g = sv.preview; if (st.gift === g || g.state !== S.HELD) { if (st.gift !== g) sv.release()?.removeFromParent(); sv.preview = null; } else { sv.open = 1; for (const id of Object.keys(st.gift ? {} : sv.parcel.panels)) if (isCard(id)) sv.parcel.panels[id].shape(0); sv.parcel.sheet.root.visible = false; continue; } }
-      sv.update(dt, st, sh.stage(st), sh.open(st), { hint: aid && !this.quiet ? 1 : 0, papered: !!st.gift && sh.papered(st), rolls: { pattern: st.pattern, can: sh.canPull(st), guide: sh.level('measure') || sh.level('cutter'), loose: st.sheet && !(st.gift && !st.gift.tween && sh.papered(st)) ? sh.sheetRatio(st) : 0, busy: sv.pulling, hot: sv.hotRoll } });
+      sv.update(dt, st, sh.stage(st), sh.open(st), { held: sh.tape.held, hint: aid && !this.quiet ? 1 : 0, papered: !!st.gift && sh.papered(st), rolls: { pattern: st.pattern, can: sh.canPull(st), guide: sh.level('measure') || sh.level('cutter'), loose: st.sheet && !(st.gift && !st.gift.tween && sh.papered(st)) ? sh.sheetRatio(st) : 0, busy: sv.pulling, hot: sv.hotRoll } });
     }
     this.flights = this.flights.filter((f) => !f.update(dt));
     this.machines.update(dt, sh); this.fx.update(dt);

@@ -55,4 +55,6 @@ export const HANDLING = {
 /** Every flap of a profile, in folding order. */
 export const flapsOf = (wrap) => PROFILES[wrap].stages.flatMap(([, f]) => (Array.isArray(f) ? f : []));
 export const isCard = (id) => id[0] === 'c';
+/** Tape: how close to the seam the strip catches and how far a full strip is pulled (pixels on a 720 high screen), and the share that holds. */
+export const TAPE = { near: 34, pull: 44, enough: 0.25 };
 export const FOLD = { snap: 0.95, enough: 0.85, ribbon: 0.8 };       // how far a drag must go: snaps by itself, counts on release, share of the way round

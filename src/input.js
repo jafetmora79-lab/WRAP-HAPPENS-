@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { STATIONS, TOOL_X, TOOL_Z, BOW_HOME, RIBBON_HOME, TAPE_HOME, ROLLS, CHUTE, BELT } from './config/layout.js';
 import { TOOLS } from './config/gifts.js';
-import { FOLD, OPPOSITE, isCard } from './config/handling.js';
+import { FOLD, TAPE, OPPOSITE, isCard } from './config/handling.js';
 import { S } from './sim/gift.js';
 import { rollsOf } from './view/dispenser.js';
 import { clamp } from './core/util.js';
@@ -141,15 +141,17 @@ export class Input {
     // a tear under the tape gets patched
     for (const st of sh.stations) for (const id of Object.keys(st.torn)) if (st.torn[id]) { const q = f.stations[st.i].tears[id]; if (q && this.near(q.getWorldPosition(Q), this.scale(st.i) * 0.32)) { p.over = (p.over || 0) + dt; p.head = Q.clone(); if (p.over > 0.28) { p.over = 0; sh.patch(st, id); f.sound('cut'); } return; } }
     const st = p.st && sh.stage(p.st) === 'tape' ? p.st : sh.stations.find((s) => sh.stage(s) === 'tape' && !s.taping && f.stations[s.i].still && Object.values(s.flaps).every((q) => !q.on || q.t > 0.8)); if (!st) { p.st = null; return; }
-    // the strip is stuck down on one side of the edge, pulled over it, and holds only once it has reached the other side
-    const sv = f.stations[st.i], h = sv.hold, c = this.across(sv, st.tapes);
-    if (!p.st) { if (c.u < -0.25 || c.u > 1.25 || Math.abs(c.v) > 1.9 || Math.abs(c.v) < 0.12) return; p.st = st; h.from = c.v > 0 ? 1 : 0; h.u = clamp(c.u, 0.05, 0.95); p.v0 = clamp(c.v, -1, 1); p.u0 = c.u; h.tape = 0.02; f.sound('tape'); }
-    p.v1 = c.v; p.u1 = c.u; const go = clamp((h.from ? 1 - c.v : 1 + c.v) / 2, 0, 1), was = h.tape; h.tape = Math.max(0.02, Math.min(go, h.tape + dt * 7)); if (Math.floor(was * 4) < Math.floor(h.tape * 4)) f.sound(h.tape > 0.5 && was <= 0.5 ? 'stick' : 'tape');
+    // the strip sticks where the hand meets the seam, whichever way it comes, and is pressed down as far as the hand then goes
+    const sv = f.stations[st.i], h = sv.hold, c = this.across(sv, st.tapes), px = innerHeight / 720, near = TAPE.near * px;
+    if (!p.st) { if (c.d > near) return; p.st = st; h.from = c.v > 0 ? 1 : 0; h.tape = 0.02; p.from = { x: this.m.x, y: this.m.y }; p.deep = c.d; f.sound('tape'); }
+    if (h.tape < 0.5 && c.d < near * 1.5) h.u = Math.round(clamp(c.u, 0.05, 0.95) * 40) / 40;
+    p.deep = Math.min(p.deep, c.d); p.pull = clamp(Math.max(Math.hypot(this.m.x - p.from.x, this.m.y - p.from.y), near - p.deep + c.d - p.deep) / (TAPE.pull * px), 0, 1);
+    const was = h.tape; h.tape = Math.max(0.02, Math.min(p.pull, h.tape + dt * 7)); if (Math.floor(was * 4) < Math.floor(h.tape * 4)) f.sound(h.tape > 0.5 && was <= 0.5 ? 'stick' : 'tape');
     p.head = sv.rollAt(st.tapes, h.u, h.from ? 1 - 2 * h.tape : 2 * h.tape - 1);
   }
-  /** Where the pointer is against a seam: `u` along it, `v` across it in half strips. */
+  /** Where the pointer is against a seam: `u` along it, `v` which side of it, `d` how many pixels away. */
   across(sv, i) {
-    const o = f2(this.screen(sv.seam(i, 0.5, 0, Q))), a = f2(this.screen(sv.seam(i, 1, 0, Q))), b = f2(this.screen(sv.seam(i, 0.5, 1, Q))), ax = (a.x - o.x) * 2, ay = (a.y - o.y) * 2, bx = b.x - o.x, by = b.y - o.y, k = ax * by - ay * bx || 1, x = this.m.x - o.x, y = this.m.y - o.y; return { u: (x * by - y * bx) / k + 0.5, v: (ax * y - ay * x) / k };
+    const o = f2(this.screen(sv.seam(i, 0.5, 0, Q))), a = f2(this.screen(sv.seam(i, 1, 0, Q))), b = f2(this.screen(sv.seam(i, 0.5, 1, Q))), ax = (a.x - o.x) * 2, ay = (a.y - o.y) * 2, bx = b.x - o.x, by = b.y - o.y, L = ax * ax + ay * ay || 1, x = this.m.x - o.x, y = this.m.y - o.y, u = (x * ax + y * ay) / L, seams = sv.parcel.seams, e = 0.5 * (seams[Math.min(i, seams.length - 1)].loose || 1), k = clamp(u, -e, e); return { u: u + 0.5, v: x * bx + y * by, d: Math.hypot(x - ax * k, y - ay * k) };
   }
   /** Ribbon goes round where the hand goes over: from one side of the parcel to the other. */
   pullRibbon(p, dt) {
@@ -180,8 +182,8 @@ export class Input {
     if (p.kind === 'flap') { const h = f.stations[p.st.i].hold, t = h.t, id = p.hold.id; this.letGo(p); if (t >= FOLD.enough - 0.03 * sh.level('nimble')) sh.fold(p.st, id, t, clamp((t - 0.55) / 0.36 + 0.05 * sh.level('nimble'), 0, 1)); return; }
     if (p.kind === 'fold') { const t = f.stations[p.st.i].hold.t, id = p.hold.id; this.letGo(p); if (t < 0.6) sh.unfold(p.st, id, t); return; }
     if (p.kind === 'tape') {
-      const st = p.st, l = sh.level('tape'), h = st && f.stations[st.i].hold; if (st) { const reach = h.from ? -p.v1 : p.v1, ok = reach > 0.12 - 0.14 * l && p.u1 > -0.6 - 0.3 * l && p.u1 < 1.6 + 0.3 * l, slant = Math.abs(p.u1 - p.u0), lop = Math.abs(Math.min(1, reach) - Math.min(1, Math.abs(p.v0)));
-        if (ok) sh.applyTape(st, h.tape, clamp(1.12 - slant * 0.6 - lop * 0.4 + 0.12 * l, 0, 1)); else { f.sound('rustle'); f.float(f.stationTop(st.i), 'Tape has to cross the edge', 'bad'); } }
+      const st = p.st, l = sh.level('tape'), h = st && f.stations[st.i].hold;
+      if (st) { if (p.pull >= TAPE.enough) sh.applyTape(st, h.tape, clamp(0.6 + 0.6 * p.pull + 0.12 * l, 0, 1)); else { f.sound('rustle'); f.float(f.stationTop(st.i), 'Pull a little more tape', 'bad'); } }
       this.letGo(p); return; }
     if (p.kind === 'ribbon') { const st = p.st, k = st ? p.hi - p.lo : 0, off = p.off, t = st ? f.stations[st.i].hold.ribbon : 0; this.letGo(p); if (st && k >= FOLD.ribbon) sh.applyRibbon(st, Math.min(0.9, t), clamp(1.2 - off * 1.1, 0, 1)); else if (st) f.float(f.stationTop(st.i), 'Right across, side to side', 'bad'); else f.sound('drop'); return; }
     if (p.kind === 'paper') { this.letGo(p); return; }
@@ -239,7 +241,7 @@ export class Input {
   hintFor(t, g, sh, p) {
     if (this.tool) { const x = TOOLS[this.tool]; return g ? `${x.verb}: ${g.h.regions ? 'put it on the sharp bits' : TREAT.includes(this.tool) ? 'hold it by its mouth' : `let go over the ${short(g)}`}` : x.verb; }
     if (this.held) { const h = this.held; return !h.secured && h.h.struggle ? `Quick, before the ${short(h)} wriggles free` : h.h.wrap === 'crate' ? 'Drop it in the box' : h.secured || h.h.regions ? 'Drop it on the mat' : 'It will not sit still on the mat like this'; }
-    if (p?.kind === 'flap') return 'Pull it across'; if (p?.kind === 'fold') return 'Pull it open again'; if (p?.kind === 'tape') return p.st ? 'Over the edge, then let go to cut' : 'Stick it across the paper edge'; if (p?.kind === 'paper') { const k = f_(this, p.st); return k < 0.93 ? 'Keep pulling' : k > 1.14 ? 'Plenty. Push it back or cut it' : 'That is enough. Now the cutter'; } if (p?.kind === 'cutter') return 'Slide it right across'; if (p?.kind === 'ribbon') return p.st ? 'Over to the other side' : 'Take it across the parcel'; if (p?.kind === 'parcel') return 'Throw it down the chute'; if (p?.kind === 'bow') return 'Set it on top and let go';
+    if (p?.kind === 'flap') return 'Pull it across'; if (p?.kind === 'fold') return 'Pull it open again'; if (p?.kind === 'tape') return p.st ? 'Pull, then let go to cut' : 'Onto the paper edge'; if (p?.kind === 'paper') { const k = f_(this, p.st); return k < 0.93 ? 'Keep pulling' : k > 1.14 ? 'Plenty. Push it back or cut it' : 'That is enough. Now the cutter'; } if (p?.kind === 'cutter') return 'Slide it right across'; if (p?.kind === 'ribbon') return p.st ? 'Over to the other side' : 'Take it across the parcel'; if (p?.kind === 'parcel') return 'Throw it down the chute'; if (p?.kind === 'bow') return 'Set it on top and let go';
     const bad = g?.station || t?.st; if (bad?.gift?.bare.length && !g?.thaw && Object.values(bad.flaps).some((q) => q.on || q.t > 0.4)) return Object.values(bad.torn).some(Boolean) ? 'Cover the spikes, then tape the tear. Or lift it out' : 'Cover the bare spikes, or lift it out';
     if (g) return g.thaw ? 'Tap the ice to crack it' : g.secured ? 'Carry it to the mat' : g.id === 'umbrella' && g.b.phase === 'big' ? 'Tap to close it' : g.hurts(this.spot(g)) ? { prick: 'Not there. Hold it by the pot', pinch: 'Mind the claws' }[g.h.hurt] : g.def.hint;
     if (t?.k === 'tool') return `${TOOLS[t.id].name}: ${TOOLS[t.id].verb.toLowerCase()}`; if (t?.k === 'tape') return 'Tape: drag a strip over a paper edge'; if (t?.k === 'ribbon') return 'Ribbon: drag it across a taped parcel'; if (t?.k === 'cutter') return 'Slide the cutter across'; if (t?.k === 'paper') return t.roll ? 'Click for this paper' : 'Pull the paper toward you'; if (t?.k === 'bow') return 'Bows: drag one onto a ribboned parcel';

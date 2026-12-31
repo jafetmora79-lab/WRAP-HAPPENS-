@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { group, blob } from './kit.js';
 import { bowModel } from './props.js';
-import { buildParcel, strip, tear } from './parcel.js';
+import { buildParcel, spot, strip, tear } from './parcel.js';
 import { Dispenser } from './dispenser.js';
 import { STATIONS, SLIDE } from '../config/layout.js';
 import { SACK } from './scenery.js';
@@ -18,7 +18,7 @@ export class StationView {
     this.i = i; this.root = group(scene, STATIONS[i].x, 0.03, STATIONS[i].z); this.pkg = group(this.root); this.blob = blob(this.root, 0.8, 0.5); this.t = i * 3; this.rolls = new Dispenser(this.root); this.reset();
     this.dim = { w: 0.9, h: 0.8, d: 0.8 };
   }
-  reset() { this.parcel = null; this.open = 0; this.fresh = {}; this.wrapped = false; this.drag = null; this.hold = { side: null, both: null, t: 0, tape: 0, u: 0.5, from: 0, ribbon: 0 }; this.strips = []; this.yaw = 0; this.goal = 0; this.sheetT = 0; this.shake = 0; this.pop = 0; this.shiver = 0; this.tears = {}; this.cover = 0; this.lid = 0; this.hover = null; this.back = null; this.clawT = 0; this.rise = 0; this.liveT = 0; }
+  reset() { this.parcel = null; this.open = 0; this.fresh = {}; this.wrapped = false; this.drag = null; this.hold = { side: null, both: null, t: 0, tape: 0, u: 0.5, from: 0, ribbon: 0 }; this.strips = []; this.spot = null; this.yaw = 0; this.goal = 0; this.sheetT = 0; this.shake = 0; this.pop = 0; this.shiver = 0; this.tears = {}; this.cover = 0; this.lid = 0; this.hover = null; this.back = null; this.clawT = 0; this.rise = 0; this.liveT = 0; }
   /** Called when a present lands: the paper is cut to the present itself, with everything it is wearing. `pts`: its skin, in this station's space. */
   begin(g, st, pts) {
     this.release()?.removeFromParent(); const h = { ...g.h, fur: FUR[g.id] };
@@ -85,7 +85,7 @@ export class StationView {
     const at = 0.66, k = clamp((t - at) / 0.13, 0, 1); L.stamp.visible = t > at; L.stamp.scale.setScalar(1 + (1 - k) * 1.8); L.stamp.material.opacity = 0.35 + 0.65 * k; if (was <= at + 0.13 && t > at + 0.13 && t < 5) { this.cue?.('stamp', L.stamp); this.pop = Math.max(this.pop, 0.8); }
     const blink = (this.t % 2.7) > 2.55 || t < 0.9 ? 0.05 : 1, look = Math.sin(this.t * 0.9) * 0.3; L.eyes.forEach((e) => { e.scale.y = blink; e.userData.p.position.x = look * airEye; });
   }
-  update(dt, st, stage, open, { hint = 0, papered = false, rolls = {} } = {}) {
+  update(dt, st, stage, open, { hint = 0, held = false, papered = false, rolls = {} } = {}) {
     this.t += dt; this.rolls.update(dt, rolls); const g = st.gift, on = !!g && !g.tween, h = this.hold, p = this.parcel; this.blob.visible = !!p && !!g;
     if (!p) return; if (!g) { this.release()?.removeFromParent(); return; }
     this.open = clamp(this.open + (on ? dt / 0.3 : 0), 0, 1); const T = {}, wind = st.wind || 0; let all = 1, lid = 0, cards = 0;
@@ -108,7 +108,9 @@ export class StationView {
     this.sign(this.liveT + dt);
     // tape: short strips already down, and the one being pulled over its edge
     const k = st.taping ? Math.max(st.tapeT, h.tape) : h.tape, live = stage === 'tape' || st.taping, want = st.tapes + (live && k > 0.01 ? 1 : 0);
-    for (let i = 0; i < Math.max(want, this.strips.length); i++) { const u = i === st.tapes && h.tape > 0 ? h.u : this.strips[i]?.u ?? 0.5; if (i >= want) { this.strips[i]?.b.m.removeFromParent(); this.strips[i] = null; continue; } if (!this.strips[i] || this.strips[i].u !== u) { this.strips[i]?.b.m.removeFromParent(); this.strips[i] = { u, b: strip(p.root, p.seams[Math.min(i, p.seams.length - 1)], u), back: i === st.tapes && !!h.from }; } this.strips[i].b.grow(i < st.tapes ? 1 : Math.min(1, k), this.strips[i].back); } this.strips.length = want;
+    for (let i = 0; i < Math.max(want, this.strips.length); i++) { const u = i === st.tapes && h.tape > 0 ? h.u : this.strips[i]?.u ?? 0.5; if (i >= want) { if (this.strips[i]) { this.strips[i].b.m.removeFromParent(); this.strips[i].b.m.geometry.dispose(); } this.strips[i] = null; continue; } if (!this.strips[i] || this.strips[i].u !== u) { if (this.strips[i]) { this.strips[i].b.m.removeFromParent(); this.strips[i].b.m.geometry.dispose(); } this.strips[i] = { u, b: strip(p.root, p.seams[Math.min(i, p.seams.length - 1)], u), back: i === st.tapes && !!h.from }; } this.strips[i].b.grow(i < st.tapes ? 1 : Math.min(1, k), this.strips[i].back); } this.strips.length = want;
+    const show = stage === 'tape' && held && h.tape <= 0 && this.still; if (this.spot && (!show || this.spot.i !== st.tapes || this.spot.root !== p.root)) { this.spot.b.m.removeFromParent(); this.spot.b.m.geometry.dispose(); this.spot = null; }
+    if (show) { this.spot ??= { i: st.tapes, root: p.root, b: spot(p.root, p.seams[Math.min(st.tapes, p.seams.length - 1)]) }; this.spot.b.m.material.opacity = 0.5 + 0.25 * Math.sin(performance.now() / 160); }
     const rb = st.ribboned ? 1 : st.ribboning ? Math.max(st.ribbonT, h.ribbon) : stage === 'ribbon' ? h.ribbon : 0; p.ribbons.forEach((r, i) => r.grow(st.ribboned ? 1 : clamp(rb * 1.15 - i * 0.12, 0, 1), !!h.rfrom)); if (st.ribboned && !this.tied) this.pop = Math.max(this.pop, 0.9); this.tied = st.ribboned;
     const b = st.bowed ? 1 : st.bowing ? st.bowT : 0; p.bow.visible = b > 0.02; p.bow.scale.setScalar(1.05 * p.bowK * Math.max(0.01, easeOutBack(clamp(b * 1.3, 0, 1), 3)));
     // the far end is folded by turning the parcel round

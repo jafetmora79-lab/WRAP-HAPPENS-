@@ -32,7 +32,7 @@ Everything is done by grabbing and dragging. Clicking only pokes things: it crac
 | Pull paper | Grab the loose edge of the roll behind the mat and pull it toward you, up to the marks. Click another roll to change the pattern |
 | Cut | Slide the brass cutter right across the sheet. Too short? Pull another |
 | Fold | Grab the edge of one sheet or box flap and pull it across. One pull, one flap. Pull it back to open it again |
-| Tape | Drag a short strip over the paper's edge so it holds both sides, let go to cut. On a tear it makes a patch |
+| Tape | Drag it onto the paper's edge, where it glows, pull a little and let go to cut. On a tear it makes a patch |
 | Ribbon | Drag it from its spool right across the parcel |
 | Bow | Drag one onto the ribbon |
 | Ship | Pick the parcel up and carry or throw it into the chute |
