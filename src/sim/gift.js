@@ -73,6 +73,8 @@ export class Gift {
 
   /** Sharp regions still uncovered. */
   get bare() { return this.secured || !this.h.regions ? [] : Object.keys(this.h.regions).filter((k) => !this.covered[k]); }
+  /** Is this just air beside it? */
+  misses(at) { const f = this.h.flesh; return !!f && !!at && !this.secured && !f.some(([a, b, c, d]) => at.x >= a && at.x <= b && at.y >= c && at.y <= d); }
   /** Would holding it here hurt? `at` is in units of the model's box: x -0.5..0.5, y 0..1. */
   hurts(at) {
     const h = this.h; if (this.secured || !h.grip || !at || at.y <= h.grip[1]) return null;

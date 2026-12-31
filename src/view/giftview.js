@@ -5,7 +5,8 @@ import { geo, put, group, mat, shadows, blob, halo, canvasTexture, softDot } fro
 import { instance, hasModel } from './assets.js';
 import { buildGift } from './giftmodels.js';
 import { serve, plate } from './food.js';
-import { soup, belt, rubber, cosy } from './hug.js';
+import { soup, belt, rubber, cosy, boot, mold } from './hug.js';
+import { TAPE_HOME } from '../config/layout.js';
 import { S } from '../sim/gift.js';
 import { clamp, damp, lerp, easeOutBack } from '../core/util.js';
 
@@ -51,11 +52,18 @@ export class GiftView {
   }
   /** Belts, cosies, bands, treats: added the moment the tool is used, cut to fit the body they go on, and popped into place. */
   apply(tool, region) {
-    const s = this.model.size, at = this.model.attach || {}, add = (o, from, to = this.acc) => { if (!o) return; shadows(o); to.add(o); (this.worn ??= []).push(o); (this.anims ??= []).push({ o, t: 0, s: o.scale.clone(), from }); };
+    const s = this.model.size, at = this.model.attach || {}, add = (o, from, to = this.acc, slide) => { if (!o) return; shadows(o); to.add(o); (this.worn ??= []).push(o); (this.anims ??= []).push({ o, t: 0, s: o.scale.clone(), from, slide, y: o.position.y }); };
+    const calm = () => this.model.anim?.({ ...this.g.pose, alert: 0, open: 0, moving: 0, tilt: 0 }, 0, 0, { ...this.g, secured: true, g: this.g });
     if (tool === 'strap' || tool === 'band') {
-      const ball = this.model.ball, turned = ball?.quaternion.clone(); ball?.quaternion.identity(); this.model.anim?.({ ...this.g.pose, alert: 0, open: 0, moving: 0, tilt: 0 }, 0, 0, { ...this.g, secured: true, g: this.g }); const tris = soup(this.model.root, at.hold ?? this.body); if (turned) ball.quaternion.copy(turned);
-      if (tool === 'band') [[-0.27, '#e2622d'], [-0.13, '#3f7f63'], [0.2, '#d9a441']].forEach(([x, c]) => { const o = rubber(tris, 'x', x * s.x, c, 0.024); if (o) { o.position.y = 0.012; add(o, 1.5); } });
-      else for (const [axis, k, look, half] of BELTS[this.g.id] ?? BELTS.any) add(belt(tris, axis, axis === 'y' ? k * s.y : k * s[axis], { look, half }), 1.35, at.hold);
+      const ball = this.model.ball, turned = ball?.quaternion.clone(); ball?.quaternion.identity(); calm(); const cinch = at.cinch; if (cinch) mold(this.model.root, at.hold, (v) => { for (const [y, r] of cinch) { const d = Math.abs(v.y - y * s.y) / 0.085, max = r + Math.max(0, d - 0.35) ** 2 * 0.09, l = Math.hypot(v.x, v.z); if (d < 1 && l > max) { v.x *= max / l; v.z *= max / l; return true; } } return false; }); const tris = soup(this.model.root, at.hold ?? this.body); if (turned) ball.quaternion.copy(turned);
+      if (tool === 'band') (at.bands || [-0.27, -0.13, 0.2]).map((x, i) => [x, ['#e2622d', '#3f7f63', '#d9a441'][i]]).forEach(([x, c]) => { const o = rubber(tris, 'x', x * s.x, c, 0.024, at.bandLift); if (o) { o.position.y = 0.012; add(o, 1.5); } });
+      else for (const [axis, k, look, half] of at.belts ?? BELTS[this.g.id] ?? BELTS.any) add(belt(tris, axis, axis === 'y' ? k * s.y : k * s[axis], { look, half }), 1.35, at.hold);
+    } else if (tool === 'pad' && at.cosies) {
+      const c = at.cosies[region]; if (!c) return; const p = group(null, ...c.at), o = cosy(region === 'left' ? 'green' : 'red', { pom: !c.open, open: c.open }); p.add(o); p.scale.set(...c.size); p.rotation.z = c.tilt || 0; this.body.add(p); calm();
+      // the wool presses the spikes flat; the rest of the plant is left alone
+      const back = new THREE.Matrix4(); p.updateMatrix(); back.copy(p.matrix).invert(); mold(this.model.root, this.body, (v) => { if (region === 'top' ? Math.abs(v.x) > 0.235 : Math.abs(v.x) < 0.205) return false; v.applyMatrix4(back); const r = Math.hypot(v.x, v.z), max = v.y < 0 || v.y > (c.open ? 0.86 : 1.05) ? 9 : 0.47 * Math.sqrt(Math.max(0.02, 1 - Math.max(0, v.y - 0.35) ** 2 * (c.open ? 1.1 : 2.2))), hit = r > max && r < 0.85; if (hit) { v.x *= max / r; v.z *= max / r; } v.applyMatrix4(p.matrix); return hit; }); add(p, 1.35, this.acc, -0.24);      // drawn down over the end it was knitted for
+    } else if (tool === 'shield' && at.poles) {
+      calm(); const tris = soup(this.model.root, this.body); for (const q of [-1, 1]) { const own = []; for (let i = 0; i < tris.length; i += 3) if (tris[i][0] * q > 0 && Math.min(tris[i][1], tris[i + 1][1], tris[i + 2][1]) < at.poles + 0.05) own.push(tris[i], tris[i + 1], tris[i + 2]); add(boot(own, at.poles), 1, this.acc, 0.3); }
     } else if (tool === 'pad') {
       // a woolly hat for everything that stabs, a mitten for everything that pinches
       const R = this.g.h.regions, crab = this.g.id === 'crab', spots = R ? [[...R[region].at, R[region].r]] : (at.pads || [[0, 0.95, 0]]).map((q) => [...q, (at.padSize || 0.24) * 1.05]);
@@ -79,9 +87,12 @@ export class GiftView {
   get eating() { return !!this.meal && !this.meal.air && this.meal.n < 4 && this.treat?.visible; }
   clearAcc() { this.acc.clear(); this.worn?.forEach((o) => o.removeFromParent()); this.worn = []; this.treat = this.meal = null; this.anims = []; }
   /** Where a carried object should hang (the goose's beak, the magnet's poles). */
-  mouth(out) { const beak = this.model.rig?.bones.headfront?.b; if (beak) return beak.getWorldPosition(out); const s = this.model.size, m = this.model.attach?.mouth || (this.g.id === 'magnet' ? [0.55, 0.05, 0.4] : [0, 0.6, 0.6]); return this.body.localToWorld(out.set(m[0] * s.x, m[1] * s.y, m[2] * s.z)); }
+  mouth(out) { if (this.model.attach?.poles) { const s = this.model.size, q = this.poleSide ??= this.body.worldToLocal(out.set(TAPE_HOME.x, 0, TAPE_HOME.z)).x < 0 ? -1 : 1; return this.body.localToWorld(out.set(q * (s.x * 0.5 + 0.12), 0.24, 0.06)); } const beak = this.model.rig?.bones.headfront?.b; if (beak) return beak.getWorldPosition(out); const s = this.model.size, m = this.model.attach?.mouth || (this.g.id === 'magnet' ? [0.55, 0.05, 0.4] : [0, 0.6, 0.6]); return this.body.localToWorld(out.set(m[0] * s.x, m[1] * s.y, m[2] * s.z)); }
   /** World position of a sharp region. */
   region(name, out = new THREE.Vector3()) { const s = this.model.size, a = this.g.h.regions[name].at; return this.body.localToWorld(out.set(a[0] * s.x, a[1] * s.y, a[2] * s.z)); }
+  /** The spot that has to be pressed, if it has one: a button, a latch. */
+  get hot() { return this.model.hot && !this.g.secured && !(this.g.b.phase === 'big') ? this.model.hot : null; }
+  hotSpot(out = new THREE.Vector3()) { return this.hot?.getWorldPosition(out) ?? null; }
   react(k = 1) { this.hit = k; }
   update(dt, fit) {
     const g = this.g, p = g.pose, t = (this.t += dt), root = this.root, pv = this.pivot, b = this.body, id = g.id, loose = !g.secured, frozen = g.thaw > 0, rig = this.model.rig;
@@ -97,7 +108,7 @@ export class GiftView {
       if (this.model.ball) {                                                 // turns exactly as far as it has travelled
         const m = this.model.ball, r = 0.5 * this.base; if (!g.secured && gone > 1e-5 && gone < 0.6 && !held && !(g.x < -3.1)) m.quaternion.premultiply(SPIN.setFromAxisAngle(ROLL.set(dz / gone, 0, -dx / gone), gone / r)); else if (g.secured || held) m.quaternion.slerp(SPIN.identity(), Math.min(1, dt * 6));
       }
-      if (id === 'pufferfish') { py += loose && !fit ? 0.05 + Math.sin(t * 3) * 0.03 : 0; rz += Math.sin(t * 3.3) * 0.05 + p.alert * Math.sin(t * 46) * 0.07; }
+      if (id !== 'magnet' || !this.g.pose.alert) this.poleSide = undefined; if (id === 'pufferfish') { py += loose && !fit ? 0.05 + Math.sin(t * 3) * 0.03 : 0; rz += Math.sin(t * 3.3) * 0.05 + p.alert * Math.sin(t * 46) * 0.07; }
       if (id === 'hedgehog') rz += p.spikes * Math.sin(t * 55) * 0.04;
       if (id === 'goose') { const w = this.model.walk, r = this.model.run, go = g.anim === 'walk' || g.anim === 'run' || this.v > 0.15 ? 1 : 0, fast = g.anim === 'run' ? 1 : 0; this.gw = damp(this.gw || 0, go, 12, dt); this.gr = damp(this.gr || 0, fast, 8, dt); if (w) { w.timeScale = clamp(this.v * 1.6, 0.5, 2.6); w.setEffectiveWeight(this.gw * (r ? 1 - this.gr : 1)); } if (r) { if (!r.isRunning()) r.play(); r.timeScale = clamp(this.v * 0.8, 0.6, 1.8); r.setEffectiveWeight(this.gw * this.gr); } }
     }
@@ -105,13 +116,14 @@ export class GiftView {
     if (!frozen) this.model.mixer?.update(dt);
     if (rig && !frozen) { rig.update(dt, { anim: held && loose ? 'struggle' : this.eating && g.anim !== 'walk' ? 'eat' : g.anim, t, v: this.v, gait: this.v * (GAIT[id] || 8), alert: p.alert, spikes: p.spikes, open: p.open, y: g.y }, !!this.model.mixer); }
     
-    this.model.anim?.({ ...p, alert: frozen ? 0 : p.alert }, frozen ? 0 : t, frozen ? 0 : dt, g);
+    this.model.over = !!this.over; this.model.anim?.({ ...p, alert: frozen ? 0 : p.alert }, frozen ? 0 : t, frozen ? 0 : dt, g);
     // settling into paper or a box: squeezed to its walls, and the umbrella lies down
     const F = p.fall, grow = 1 + p.inflate, sc = this.base * grow, z = this.fitted, goal = fit?.scale || [1, 1, 1], lie = fit?.lie ? 1 : 0; for (let i = 0; i < 3; i++) z[i] = damp(z[i], goal[i], 18, dt); this.lie = damp(this.lie, lie, 12, dt); this.fy = damp(this.fy, fit?.y || 0, 18, dt); if (rig?.drop) py += rig.drop * this.model.root.scale.y * sc;
     pv.position.set((this.lie * this.size.y * z[1]) / 2, py + this.fy, 0); pv.rotation.set(rx, 0, rz + (this.lie * Math.PI) / 2); if (F > 0.001) { const L = this.size.y * z[1]; pv.position.y += F * this.size.z * z[2] * 0.5 + Math.sin(F * Math.PI) * 0.06; pv.position.z -= F * L * 0.5; pv.rotation.x += F * Math.PI * 0.5; } pv.scale.set(sx * z[0], sy * z[1], sx * z[2]); b.scale.setScalar(sc);
     this.tuck = damp(this.tuck || 0, fit?.tuck || 0, 16, dt); const ak = 1 - this.tuck * 0.14; this.acc.scale.setScalar(ak); this.acc.position.y = this.model.size.y * 0.5 * (1 - ak);     // straps and cushions are pulled tight by the paper
-    // accessories settling in
-    if (this.anims) { for (const a of this.anims) { a.t = Math.min(1, a.t + dt * 3.4); const k = easeOutBack(a.t, 1.4); a.o.scale.copy(a.s).multiplyScalar(a.from + (1 - a.from) * k); } this.anims = this.anims.filter((a) => a.t < 1); }
+    // accessories settling in; what goes on from below lifts the present while it does
+    let rise = 0;
+    if (this.anims) { for (const a of this.anims) { a.t = Math.min(1, a.t + dt * 3.4); const k = easeOutBack(a.t, 1.4); a.o.scale.copy(a.s).multiplyScalar(a.from + (1 - a.from) * k); if (a.slide) { const u = (1 - a.t) ** 3; a.o.position.y = a.y - a.slide * u; if (a.slide > 0) rise = a.slide * u; } } this.anims = this.anims.filter((a) => a.t < 1); pv.position.y += rise * sc; }
     if (this.ice) { const k = g.thaw / 3; this.ice.visible = g.thaw > 0; const s = this.model.size; this.ice.scale.set(s.x * (1.02 + 0.13 * k), s.y * 1.12 * (0.45 + 0.55 * k), s.z * (1.02 + 0.18 * k)); this.ice.position.y = (s.y * (0.45 + 0.55 * k) * 1.12) / 2; }
     this.spark.forEach((q, i) => { const k = Math.max(0, Math.sin(t * 3 + i * 1.9)); q.scale.setScalar(0.05 + 0.24 * k); });
     this.zs?.forEach((q, i) => { const k = (t * 0.4 + i / 3) % 1; q.position.set(0.25 + k * 0.35, this.size.y + 0.05 + k * 0.6, 0); q.scale.setScalar(0.12 + k * 0.16); q.material.opacity = Math.sin(k * Math.PI); });

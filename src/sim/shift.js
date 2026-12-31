@@ -147,7 +147,7 @@ export class Shift extends Emitter {
     if (g.station && (Object.values(g.station.flaps).some((f) => f.on) || g.contained)) return false;
     if (![S.ACTIVE, S.SECURED, S.ON_STATION].includes(g.state) || (g.tween && g.station)) return false;
     if (this.tape.holder === g) return false;
-    const ouch = g.hurts(at); if (ouch) { this.emit('ouch', { gift: g, kind: ouch, at }); return false; }
+    if (g.misses(at)) return false; const ouch = g.hurts(at); if (ouch) { this.emit('ouch', { gift: g, kind: ouch, at }); return false; }
     g.from = g.station ? null : { x: g.x, z: g.z };
     if (g.station) { const st = g.station; Object.assign(st, this.freshStation(st.i)); g.station = null; if (g.slot < 0) g.slot = this.takeSlot(g); }
     g.tween = null; g.kin = false; g.want = null; g.vx = g.vz = g.vy = 0; g.b.grip = 0; g.b.squirm = false; g.to(S.HELD); g.anim = g.secured ? 'held' : 'struggle'; this.emit('grab', { gift: g });

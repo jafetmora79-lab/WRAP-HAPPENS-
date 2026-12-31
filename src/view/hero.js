@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { geo, put, group, mat, canvasTexture, shadows, painted, halo } from './kit.js';
 import { plankTexture } from './workshop.js';
 import { makeModel } from './giftview.js';
+import { hasModel } from './assets.js';
 import { GIFTS } from '../config/gifts.js';
 import { clamp, damp } from '../core/util.js';
 
@@ -129,8 +130,8 @@ export class Hero {
   }
   update(dt, mouse, on, calm) {
     this.k = on ? 1 : damp(this.k, 0, 9, dt); if (this.k < 0.01) { this.k = 0; return; } this.t += dt; this.calm = calm;
-    if (!this.cat || (!this.cat.glb && makeModel(GIFTS.cat).glb)) this.cast();
-    const r = calm ? 0 : 1; this.look[0] = damp(this.look[0], clamp((mouse.nx - 0.4) * 1.1, -1, 0.9) * r, 3.2, dt); this.look[1] = damp(this.look[1], clamp(-(mouse.ny + 0.05), -0.8, 0.9) * r, 3.2, dt);
+    if (!this.cat && !hasModel('cat') && !this.standIn) return; if (!this.cat || (!this.cat.glb && hasModel('cat'))) this.cast();      // nobody sits in the box until the real cat is here
+    const r = calm ? 0 : 1; this.look[0] = damp(this.look[0], clamp((mouse.nx - 0.4) * 1.35, -1.15, 1) * r, 5, dt); this.look[1] = damp(this.look[1], clamp(-(mouse.ny - 0.05) * 1.2, -0.9, 1.1) * r, 5, dt);
     if (this.act) { const a = this.act; a.t += dt; if (a.name === 'push' && !a.hit && a.t > a.len * 0.45) { a.hit = 1; const s = this.scraps[a.i]; s.vx = 0.75; s.vz = 0.25; s.r = 2.4; } if (a.name === 'scratch') this.flaps[1].v += Math.sin(this.t * 15) * dt * 9, this.flaps[8].v += Math.cos(this.t * 15) * dt * 6; if (a.t > a.len) { this.act = a.name === 'ribbon' ? { name: 'shake', t: 0, len: 0.8 } : null; } }
     else if (!calm && (this.wait -= dt) < 0) { const n = ['scratch', 'ribbon', 'tail', 'shift', 'push', 'hiss'][(this.turn = ((this.turn ?? -1) + 1 + (Math.random() < 0.35 ? 1 : 0)) % 6)]; this.act = { name: n, t: 0, i: 2, len: { scratch: 1.5, ribbon: 1.7, tail: 2.4, shift: 1.6, push: 1.2, hiss: 1.3 }[n] }; this.wait = 2.2 + Math.random() * 3.2; }
     this.cat.rig?.update(dt, {});
@@ -138,17 +139,17 @@ export class Hero {
     for (const s of this.scraps) { const g = s.g; g.position.x += s.vx * dt; g.position.z += s.vz * dt; g.rotation.y += s.r * dt; const d = Math.exp(-3.4 * dt); s.vx *= d; s.vz *= d; s.r *= d; if (Math.abs(s.vx) < 0.01) { g.position.x = damp(g.position.x, s.x, 0.12, dt); g.position.z = damp(g.position.z, s.z, 0.12, dt); } }
     for (const [b, h, p] of this.bulbs) { const v = calm ? 1 : 0.86 + 0.14 * Math.sin(this.t * 1.3 + p) - (Math.sin(this.t * 0.7 + p * 3) > 0.985 ? 0.4 : 0); b.material.emissiveIntensity = 2.3 * v; h.material.opacity = 0.6 * v; }
     if (this.head) { this.scene.updateMatrixWorld(); const gust = calm ? 0 : Math.max(0, Math.sin(this.t * 0.42)) ** 8; this.drape(Math.sin(this.t * 0.9) * 0.12 * r + gust * Math.sin(this.t * 5) * 0.7 + (this.act?.name === 'shake' ? Math.sin(this.t * 22) * 0.5 : 0)); }
-    this.frame(mouse, r);
+    this.frame(r);
   }
   /** The cat keeps its place in the picture at every window shape: right of centre, sitting on the lower third. */
-  frame(mouse, r) {
-    const c = this.cam, w = innerWidth, h = innerHeight, A = w / h, D = 5.2, wide = Math.max(3.42, 1.96 * A), tall = wide / A; c.aspect = A; c.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tall / 2 / D)); c.position.set((mouse.nx - 0.3) * 0.07 * r, 1.2 + mouse.ny * 0.03 * r, D); c.lookAt(0, 0.36, 0); c.updateProjectionMatrix();
+  frame(r) {
+    const c = this.cam, w = innerWidth, h = innerHeight, A = w / h, D = 5.2, wide = Math.max(3.42, 1.96 * A), tall = wide / A; c.aspect = A; c.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tall / 2 / D)); c.position.set(Math.sin(this.t * 0.24) * 0.045 * r, 1.2 + Math.sin(this.t * 0.17 + 2) * 0.022 * r, D); c.lookAt(0, 0.36, 0); c.updateProjectionMatrix();
     const nx = Math.min(0.41, 0.16 + 1.0 / wide * 0.86), ny = -0.27 - Math.max(0, tall - 2.1) * 0.12; c.projectionMatrix.elements[8] = -nx; c.projectionMatrix.elements[9] = -ny; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     this.panel.position.x = -(nx + 0.13) * wide / 2 * 1.16; this.string.position.x = this.panel.position.x; this.string.position.y = (tall - 1.96) * 0.62; this.roll.position.x = -(1 + nx) * wide / 2 * 0.8 - 0.55;
     this.scene.position.y = -(1 - this.k) * 2.4;
   }
   render(R, scene, camera) {
-    const w = innerWidth, h = innerHeight, q = this.stage.quality, W = Math.round(Math.min(q === 'low' ? 420 : 640, w / 2)), H = Math.round(W * h / w), a = this.a, b = this.b, now = performance.now(); if (a.width !== W || a.height !== H) { a.setSize(W, H); b.setSize(W, H); this.n = 0; }
+    if (!this.cat) return; const w = innerWidth, h = innerHeight, q = this.stage.quality, W = Math.round(Math.min(q === 'low' ? 420 : 640, w / 2)), H = Math.round(W * h / w), a = this.a, b = this.b, now = performance.now(); if (a.width !== W || a.height !== H) { a.setSize(W, H); b.setSize(W, H); this.n = 0; }
     if (this.n++ % 2 === 0 || now - (this.last ?? 0) > 60) { this.last = now; const u = this.blur.u; R.setRenderTarget(a); R.render(scene, camera); for (const k of [0.8]) for (const [from, to, dx, dy] of [[a, b, k / W, 0], [b, a, 0, k / H]]) { u.t.value = from.texture; u.d.value.set(dx, dy); R.setRenderTarget(to); R.render(this.blur.sc, this.quadCam); } R.setRenderTarget(null); }
     const auto = R.autoClear; if (this.k < 0.999) R.render(scene, camera); R.autoClear = false; if (this.k >= 0.999) R.clear(); this.back.u.t.value = a.texture; this.back.u.k.value = this.k; R.render(this.back.sc, this.quadCam); R.clearDepth(); R.render(this.scene, this.cam); R.autoClear = auto;
   }

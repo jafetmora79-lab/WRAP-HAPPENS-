@@ -8,7 +8,7 @@ import { FOLD, OPPOSITE, isCard } from './config/handling.js';
 import { S } from './sim/gift.js';
 import { clamp } from './core/util.js';
 
-const C = new THREE.Vector3(), P = new THREE.Vector3(), Q = new THREE.Vector3(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), TREAT = ['fish', 'bread', 'cookie'];
+const C = new THREE.Vector3(), HOT = new THREE.Vector3(), P = new THREE.Vector3(), Q = new THREE.Vector3(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), TREAT = ['fish', 'bread', 'cookie'];
 
 export class Input {
   constructor(canvas, stage, floor) {
@@ -31,6 +31,8 @@ export class Input {
     const offer = (t, s) => { if (s < score && (!filter || filter(t))) { score = s; best = t; } }, sphere = (x, y, z, r, t, bias = 0) => { const d = Math.sqrt(this.ray.ray.distanceSqToPoint(C.set(x, y, z))) / r; if (d < 1) offer(t, d + bias); };
     for (const g of sh.gifts) {
       const v = f.view(g); if (!v || g.state === S.ESCAPING || !(g.onBench || g.station) || g.contained) continue;
+      const hot = !g.thaw && v.hotSpot(HOT); if (hot && !g.tween) sphere(hot.x, hot.y, hot.z, 0.13, { k: 'gift', g, hot: true }, -0.6);
+      if (g.h.flesh && !g.station && !g.thaw && !this.tool && !this.press?.kind && g.misses(this.spot(g))) continue;
       if (g.station) { const on = Object.entries(g.station.flaps).filter(([, q]) => q.on); if (g.secured && (on.some(([k]) => !isCard(k)) || on.length > 1)) continue; }      // out of reach under paper or cardboard
       const s = v.size, r = Math.max(0.42, Math.max(s.x, s.y) * 0.56 * (1 + g.pose.inflate * 0.6)); sphere(g.x, g.y + s.y * (g.station?.wrap === 'crate' ? 0.75 : 0.45), g.z, g.station ? r * 0.8 : r, { k: 'gift', g }, g.secured ? 0.08 : 0);
     }
@@ -151,7 +153,7 @@ export class Input {
   /** An empty-handed click: cracks ice, winds down clockwork, presses switches. It never wraps anything. */
   poke(t) {
     const sh = this.shift, f = this.floor; if (!t) return;
-    if (t.k === 'gift') { const g = t.g; if (g.secured) { f.view(g)?.react(0.4); f.sound('hover'); if (g.state === S.SECURED) f.float(f.above(g), 'Pick it up and carry it'); } else if (!sh.tap(g)) { f.suggest(g); f.sound('wrong'); } }
+    if (t.k === 'gift') { const g = t.g; if (g.secured) { f.view(g)?.react(0.4); f.sound('hover'); if (g.state === S.SECURED) f.float(f.above(g), 'Pick it up and carry it'); } else if (f.view(g)?.hot && !g.thaw && !t.hot && sh.tape.holder !== g) { f.view(g).react(0.5); f.sound('wrong'); f.float(f.above(g), g.method === 'latch' ? 'Tap the brass latch' : 'Press the red button'); } else if (!sh.tap(g)) { f.suggest(g); f.sound('wrong'); } }
     else if (t.k === 'flap') { f.stations[t.st.i].shake = 0.25; f.sound('rustle'); }
     else if (t.k === 'parcel') { f.stations[t.st.i].shake = 0.4; f.sound('hover'); }
   }
@@ -170,13 +172,14 @@ export class Input {
     this.aim(); let p = this.press; if (p?.moved && (p.kind === 'flap' || p.kind === 'tape' || p.kind === 'gift')) this.dragging(p, dt);
     const age = this.clock() - (this.last || 0); if (age > 60) { this.vel.x *= 0.8; this.vel.z *= 0.8; }
     p = this.press; const busy = p?.kind && p.kind !== 'none' && p.kind !== 'tool', t = busy ? null : this.target(), g = t?.k === 'gift' ? t.g : null; let pos = null, r = 0.6, col = '#ffdf94', cur = '';
-    if (TREAT.includes(this.tool)) { this.at(0.35, P); sh.offer = { tool: this.tool, x: P.x, z: P.z }; } else sh.offer = null;
+    for (const v of f.views.values()) v.over = !!t?.hot && t.g === v.g; if (TREAT.includes(this.tool)) { this.at(0.35, P); sh.offer = { tool: this.tool, x: P.x, z: P.z }; } else sh.offer = null;
     for (const s of f.stations) s.hover = t?.k === 'flap' && t.st.i === s.i ? t.id : null;
     f.tapeHead = p?.kind === 'tape' ? p.head || { x: f.ptr.x, y: 0.7, z: f.ptr.z } : null;
     if (this.held) { cur = 'grab'; const st = sh.stations.filter((s) => !s.gift).sort((a, b) => Math.abs(this.held.x - STATIONS[a.i].x) - Math.abs(this.held.x - STATIONS[b.i].x))[0]; if (st) { pos = STATIONS[st.i]; r = 0.95; col = this.held.secured || this.held.h.regions || this.held.h.wrap === 'crate' ? '#8fe39a' : '#f08a5c'; } }
     else if (p?.kind === 'parcel') { cur = 'grab'; pos = { x: CHUTE.x, y: 0.12, z: CHUTE.z }; r = 0.7; col = '#8fe39a'; }
     else if (busy) cur = 'grab';
     else if (this.tool) { cur = 'grab'; if (g) { pos = { x: g.x, z: g.z }; r = 0.72; col = g.method === this.tool ? '#8fe39a' : '#f08a5c'; } }
+    else if (t?.hot) { cur = 'point'; pos = { x: g.x, z: g.z }; r = 0.7; col = '#8fe39a'; }
     else if (g) { cur = 'open'; pos = { x: g.x, z: g.z }; r = 0.7; if (!g.secured) col = '#ffb36b'; if (g.hurts(this.spot(g))) { cur = 'point'; col = '#ff6a4d'; } }
     else if (t?.k === 'flap' || t?.k === 'parcel') cur = 'open'; else if (t?.k === 'tool') { cur = 'open'; pos = { x: TOOL_X[t.id], y: 0.12, z: TOOL_Z - 0.1 }; r = 0.42; } else if (t?.k === 'tape' || t?.k === 'bow') { cur = 'open'; const o = t.k === 'tape' ? TAPE_HOME : BOW_HOME; pos = { x: o.x, y: 0.02, z: o.z }; r = 0.42; } else if (t) cur = 'point';
     f.highlight(pos, r, col, dt); this.canvas.dataset.cur = cur;

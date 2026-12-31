@@ -134,7 +134,7 @@ const STAND_IN = {
 };
 export const buildGift = (id) => { const m = (BUILD[id] || STAND_IN[id] || BUILD.basketball)(); m.reach = reach(m.root); return m; };
 /** Everything that sticks out, eyebrows and all, measured from the middle: the paper has to close over this. */
-function reach(root) {
+export function reach(root) {
   root.updateMatrixWorld(true); const b = new THREE.Box3(), q = new THREE.Box3(); let far = 0;
   root.traverse((m) => { if (!m.isMesh || m.isInstancedMesh || m.material.transparent) return; for (let o = m; o; o = o.parent) if (!o.visible) return; m.geometry.computeBoundingBox(); const p = m.geometry.attributes.position, v = new THREE.Vector3(); q.makeEmpty(); for (let i = 0; i < p.count; i++) { q.expandByPoint(v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld)); far = Math.max(far, Math.hypot(v.x, v.y - 0.5, v.z)); } b.union(q); });
   return Object.assign(new THREE.Vector3(2 * Math.max(b.max.x, -b.min.x), b.max.y, 2 * Math.max(b.max.z, -b.min.z)), { ball: far * 2 });

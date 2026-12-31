@@ -37,11 +37,14 @@ class Game {
     addEventListener('pointerdown', () => this.audio.unlock()); addEventListener('keydown', (e) => { this.audio.unlock(); if (e.key === 'Escape' && !e.repeat && !document.querySelector('dialog[open]')) { if (this.mode === 'play') this.pause(); else if (this.mode === 'paused' && this.ui.shown === 'pause') this.resume(); } });
     addEventListener('blur', () => this.mode === 'play' && !this.keepRunning && this.pause()); document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode === 'play') this.pause(); this.audio.hold(document.hidden); });
     onModel((id) => { this.snap.forget(`gift:${id}`); this.snap.forget(`dark:${id}`); clearTimeout(this.refresh); });
-    Object.keys(MODELS).forEach(loadModel);
-    this.stage.hero = new Hero(this.stage); this.stage.go('menu', true); this.menu(); this.last = performance.now(); requestAnimationFrame((t) => this.loop(t));
+    const loads = Object.keys(MODELS).map((id) => [id, loadModel(id)]), hero = this.stage.hero = new Hero(this.stage), cat = loads.find(([id]) => id === 'cat')[1];
+    // the scene stays dark until its star and its cast have arrived, then fades up: nobody sees a stand-in on the way
+    const crew = new Promise((ok) => { const t0 = performance.now(), look = setInterval(() => { if ((this.workshop.crew.ready && this.workshop.scenery.sack) || performance.now() - t0 > 8000) { clearInterval(look); ok(); } }, 60); });
+    Promise.all([cat.then((real) => { hero.standIn = !real; }), crew]).then(() => requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('lit'))));
+    this.stage.go('menu', true); this.menu(); this.last = performance.now(); requestAnimationFrame((t) => this.loop(t));
   }
   applySettings() { this.audio.apply(); this.stage.motion = this.settings.motion; if (this.stage.quality !== this.settings.quality || !this.qset) { this.qset = true; this.stage.setQuality(this.settings.quality); } Save.saveSettings(this.settings); }
-  giftIcon(id, dark) { return this.snap.url(`${dark ? 'dark' : 'gift'}:${id}`, () => { const m = makeModel(GIFTS[id]); m.anim?.({ alert: 0, open: id === 'jack' ? 1 : id === 'umbrella' ? 0.8 : 0, moving: 0, on: 1, spikes: 0, inflate: 0, fall: 0 }, 1, 0.016, { secured: false, speed: 1 }); return m.root; }, 256, { yaw: 0.42, tilt: 0.22, silhouette: dark }); }
+  giftIcon(id, dark) { return this.snap.url(`${dark ? 'dark' : 'gift'}:${id}`, () => { const m = makeModel(GIFTS[id]); m.anim?.({ alert: 0, open: id === 'jack' ? 1 : id === 'umbrella' ? 0.5 : 0, moving: 0, on: 1, spikes: 0, inflate: 0, fall: 0 }, 1, 0.016, { secured: false, speed: 1 }); return m.root; }, 256, { yaw: 0.42, tilt: 0.22, silhouette: dark }); }
   upIcon(id) { return this.snap.url(`up:${id}`, () => upgradeModel(id), 320, { yaw: { brake: 0.5, wrapper: 0.4, golden: 0.3 }[id] ?? 0.5, tilt: ['station', 'double', 'rail', 'wrapper'].includes(id) ? 0.5 : 0.3 }); }
   /** The catalogue's shop window: the machine itself, running, on a turntable. */
   display(id, canvas) { this.show = null; if (!id) return; const root = upgradeModel(id), box = new THREE.Box3().setFromObject(root, true), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), mid = new THREE.Group(); mid.add(root); root.position.sub(new THREE.Vector3(c.x, 0, c.z)); this.show = { up: root.userData, m: {}, root: mid, canvas, fit: { center: new THREE.Vector3(0, c.y, 0), radius: Math.hypot(Math.hypot(s.x, s.z) / 2, s.y / 2) * 0.92 }, yaw: 0.35, spin: 0.55, t: 0, hop: 0, tilt: 0.3 }; this.turn(canvas); }

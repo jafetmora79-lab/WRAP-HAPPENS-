@@ -6,6 +6,7 @@ import { MODELS, PEOPLE, DECOR } from '../config/models.js';
 import { KIT_GRADE } from '../config/palette.js';
 import { grade } from './kit.js';
 import { AUTO, autoRig, Rig, POSES } from './rigs.js';
+import { ADAPT, PREPARE, adapt } from './adapters.js';
 
 const loader = new GLTFLoader();
 const ready = new Map();
@@ -28,7 +29,8 @@ function normalise(scene, cfg = {}) {
   const inner = new THREE.Group(); inner.add(scene);
   scene.rotation.y += THREE.MathUtils.degToRad(cfg.rotation || 0);
   scene.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(scene, true), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+  const aside = cfg.aside && scene.getObjectByName(cfg.aside), up = aside?.parent; aside?.removeFromParent();
+  const box = new THREE.Box3().setFromObject(scene, true); up?.add(aside); const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
   const k = (cfg.scale || 1) / Math.max(size.x, size.y, size.z);
   const [ox, oy, oz] = cfg.offset || [0, 0, 0];
   scene.position.x -= c.x; scene.position.y -= box.min.y; scene.position.z -= c.z;
@@ -39,7 +41,7 @@ export async function loadModel(id) {
   const cfg = MODELS[id] || PEOPLE[id];
   try {
     const gltf = await fetchGltf(`${import.meta.env.BASE_URL}assets/models/${cfg.file}`);
-    const { inner, size } = normalise(gltf.scene, cfg);
+    PREPARE[id]?.(gltf.scene, gltf.animations); const { inner, size } = normalise(gltf.scene, cfg);
     let skinned = false; const made = AUTO[id] && autoRig(new THREE.Group().add(inner), size, AUTO[id]); if (made) { inner.removeFromParent(); inner.clear(); inner.scale.setScalar(1); inner.position.set(0, 0, 0); inner.add(...made.children); }
     inner.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; skinned ||= m.isSkinnedMesh; m.frustumCulled = !m.isSkinnedMesh; m.material.roughness = Math.max(0.7, m.material.roughness); m.material.metalness = 0; m.material.envMapIntensity = 0.6; } });
     ready.set(id, { root: inner, size, skinned, clips: gltf.animations, cfg });
@@ -54,6 +56,7 @@ export function instance(id) {
   const m = ready.get(id);
   if (!m) return null;
   const root = m.skinned ? cloneRig(m.root) : m.root.clone(true);
+  if (ADAPT[id]) return { size: m.size, ...adapt(id, root, m.size, m.clips, m.cfg.attach) };
   let mixer = null, walk = null;
   if (m.cfg.walk) { const clip = m.clips.find((c) => c.name === m.cfg.walk); if (clip) { mixer = new THREE.AnimationMixer(root); walk = mixer.clipAction(clip); walk.play(); } }
   const run = mixer && m.clips.find((c) => c.name === 'Running'), rig = m.skinned && POSES[id] ? new Rig(id, root) : null;

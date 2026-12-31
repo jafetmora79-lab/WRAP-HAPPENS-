@@ -45,8 +45,8 @@ export class Stage {
     for (const [a, b] of [[this.pos, v.pos], [this.look, v.look]]) { a.x = damp(a.x, b[0], k, dt); a.y = damp(a.y, b[1], k, dt); a.z = damp(a.z, b[2], k, dt); }
     this.fov = this.snap ? this.fovFor(v) : damp(this.fov, this.fovFor(v), k, dt); this.snap = false;
     const c = this.camera, m = this.motion ? 1 : 0;
-    this.sway.x = damp(this.sway.x, this.view === 'work' ? 0 : mouse.nx * 0.35 * m, 3, dt); this.sway.y = damp(this.sway.y, this.view === 'work' ? 0 : mouse.ny * 0.16 * m, 3, dt);
-    c.position.copy(this.pos); c.position.x += this.sway.x + (this.view === 'work' ? 0 : Math.sin(this.t * 0.25) * 0.12 * m); c.position.y += this.sway.y;
+    const idle = this.view === 'work' ? 0 : m; this.sway.x = damp(this.sway.x, Math.sin(this.t * 0.21) * 0.24 * idle, 3, dt); this.sway.y = damp(this.sway.y, Math.sin(this.t * 0.16 + 1) * 0.09 * idle, 3, dt);      // drifts by itself, never with the pointer
+    c.position.copy(this.pos); c.position.x += this.sway.x; c.position.y += this.sway.y;
     this.shake = Math.max(0, this.shake - dt * 2.2); const s = this.shake ** 2 * 0.12 * m;
     c.position.x += Math.sin(this.t * 71) * s; c.position.y += Math.sin(this.t * 83) * s;
     c.lookAt(this.look);

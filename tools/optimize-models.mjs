@@ -29,7 +29,7 @@ async function run(src, dst) {
   }
   if (triangles) {
     let n = 0; for (const m of root.listMeshes()) for (const p of m.listPrimitives()) n += (p.getIndices() ?? p.getAttribute('POSITION')).getCount() / 3;
-    if (n > triangles) await doc.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: triangles / n, error: 0.02 }));
+    if (n > triangles) await doc.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: triangles / n, error: Number(args.find((a) => a.startsWith('--error='))?.split('=')[1]) || 0.02 }));
   }
   const px = Number(size);
   await doc.transform(

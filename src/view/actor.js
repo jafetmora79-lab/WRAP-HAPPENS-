@@ -8,7 +8,7 @@ import { group, blob } from './kit.js';
 import { clamp, damp, smooth, lerp } from '../core/util.js';
 
 const FRAMES = 24, UP = new THREE.Vector3(0, 1, 0), V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
-const a = V(), b = V(), c = V(), d = V(), e = V(), f = V(), h = V(), q = Q(), q2 = Q(), q3 = Q(), eul = new THREE.Euler();
+const a = V(), b = V(), c = V(), d = V(), e = V(), f = V(), h = V(), q = Q(), q2 = Q(), q3 = Q(), eul = new THREE.Euler(), BASIS = new THREE.Matrix4();
 const short = (n) => n.replace(/^mixamorig[:_]?/, ''), SIDES = ['Left', 'Right'];
 const bonesOf = (root) => { const o = {}; root.traverse((x) => { if (x.isBone) o[short(x.name)] = x; }); return o; };
 
@@ -116,7 +116,7 @@ export class Actor {
   }
   drop() { const o = this.load?.obj; this.load = null; this.release(); o?.removeFromParent(); return o; }
   /** Something small in one hand. place: where it sits seen from the hand, tilt: how it is turned relative to the body. */
-  hold(hand, obj, place = [0, 0, 0], tilt = [0, 0, 0]) { this.props = this.props.filter((p) => { if (p.hand === hand) p.obj.removeFromParent(); return p.hand !== hand; }); if (obj) { this.root.add(obj); obj.rotation.set(...tilt); this.props.push({ hand, obj, place }); } return this; }
+  hold(hand, obj, place = [0, 0, 0], tilt = [0, 0, 0]) { this.props = this.props.filter((p) => { if (p.hand === hand) p.obj.removeFromParent(); return p.hand !== hand; }); if (hand === 'L') this.clip = obj?.userData.clipboard ? obj : null; else this.pen = obj?.userData.pencil ? obj : null; if (obj) { this.root.add(obj); obj.rotation.set(...tilt); this.props.push({ hand, obj, place }); } return this; }
 
   update(dt) {
     this.t += dt; this.poseT += dt; this.moved = 0;
@@ -148,10 +148,28 @@ export class Actor {
       const m = this.arm[key]; let want = 1; m.A.getWorldPosition(a);
       if (load || both) { if (load) { b.copy(load.obj.position); b.y += load.size.y * 0.42; b.x += m.side * (load.size.x * 0.5 + 0.02 * this.height); this.root.localToWorld(b); } else { b.copy(both.p()); this.root.worldToLocal(b); b.x += m.side * (both.half + 0.02 * this.height); this.root.localToWorld(b); } this.root.worldToLocal(b); this.root.worldToLocal(a); b.sub(a); }
       else { const p = this.reach[key]; if (p) { b.copy(p()); this.root.worldToLocal(b); this.root.worldToLocal(a); b.sub(a); } else { const r = P[key]; b.set(r[0] * m.side, r[1], r[2] + (r[1] > -0.9 && r[2] > 0.3 ? this.girth : 0)).multiplyScalar(m.len); if (this.pose === 'rest') want = 1 - W * 0.95; } }
-      const cur = n[key]; if (sn) cur.copy(b); else { const j = 1 - Math.exp(-(load || both ? 16 : 9) * dt); cur.lerp(b, j); } n[`w${key}`] = to(n[`w${key}`], want, 9); this.bendArm(m, cur, n[`w${key}`], load || both ? 0.25 : 0.12 + n.out * 0.9);
+      if (!load && !both && this.clip) {
+        // whoever has a clipboard keeps it up in front of him, whatever else he does; the pencil hand follows the line being written
+        if (key === 'L') { want = 1; this.penK = to(this.penK ?? 0, this.pose === 'write' ? 1 : 0, 6); b.set(-0.06, lerp(-0.3, -0.52, this.penK) + br * 0.006, 0.6 + this.girth).multiplyScalar(m.len); }
+        else if (this.pen && this.pose === 'write') { want = 1; this.root.worldToLocal(this.onPaper(h)); this.palm(m, c); this.root.worldToLocal(c); this.root.worldToLocal(e.copy(m.H.getWorldPosition(e))); b.copy(h).add(d.set(-0.3, 0.62, -0.72).multiplyScalar(0.16)).sub(c.sub(e)); a.copy(m.A.getWorldPosition(a)); this.root.worldToLocal(a); b.sub(a); }
+        else if (this.pen && this.pose === 'shake') { want = 1; b.set(0.04 + Math.sin(this.poseT * 6.5 + 1) * 0.1, -0.12, 0.72 + this.girth * 0.4).multiplyScalar(m.len); }
+      }
+      const cur = n[key]; if (sn) cur.copy(b); else { const j = 1 - Math.exp(-(load || both ? 16 : 9) * dt); cur.lerp(b, j); } n[`w${key}`] = to(n[`w${key}`], want, 9); this.bendArm(m, cur, n[`w${key}`], load || both ? 0.25 : 0.12 + n.out * 0.9); if (key === 'L' && this.clip) this.steady();
     }
-    for (const p of this.props) { this.arm[p.hand].H.getWorldPosition(a); this.root.worldToLocal(a); p.obj.position.set(a.x + p.place[0], a.y + p.place[1], a.z + p.place[2]); }
+    for (const p of this.props) { if (p.obj === this.clip) continue; if (p.obj === this.pen) { this.grasp(p.obj); continue; } this.arm[p.hand].H.getWorldPosition(a); this.root.worldToLocal(a); p.obj.position.set(a.x + p.place[0], a.y + p.place[1], a.z + p.place[2]); }
     this.snap = false;
+  }
+  /** Middle of the closed hand, in the world: the hand bone itself is the wrist. */
+  palm(m, out) { m.H.getWorldPosition(out); m.E.getWorldPosition(f); f.subVectors(out, f).normalize(); return out.addScaledVector(f, this.height * 0.062); }
+  /** The clipboard sits in the left hand by its lower corner, and its page is always turned to the eyes of whoever holds it. */
+  steady() {
+    const o = this.clip, k = o.scale.x; this.palm(this.arm.L, c); this.root.worldToLocal(c); d.set(0, this.height * 0.83, this.height * 0.05).sub(c); d.y *= lerp(0.42, 0.85, this.penK || 0); d.x = -0.12; d.normalize(); e.crossVectors(UP, d).normalize(); h.crossVectors(d, e); o.quaternion.setFromRotationMatrix(BASIS.makeBasis(e, h, d)); o.position.copy(c).sub(f.set(-0.15, -0.13, -0.035).multiplyScalar(k).applyQuaternion(o.quaternion));
+  }
+  /** Where the pencil's tip is: short words along a line, then back for the next one. */
+  onPaper(out) { const t = this.poseT * 0.5, line = Math.floor(t) % 4, u = t % 1, w = Math.min(1, u / 0.86), lift = u > 0.86 ? 0.025 : 0; return this.clip.localToWorld(out.set(lerp(lift ? 0.11 : -0.1, 0.11, lift ? 1 - (u - 0.86) / 0.14 : w) + (lift ? 0 : Math.sin(this.poseT * 17) * 0.007), 0.06 - line * 0.07 + (lift ? 0 : Math.sin(this.poseT * 23) * 0.012), 0.03 + lift)); }
+  /** A pencil held between the fingers: on the page while writing, pointing ahead otherwise. */
+  grasp(o) {
+    this.palm(this.arm.R, c); this.root.worldToLocal(c); this.root.updateWorldMatrix(true, false); const on = this.pose === 'write' && this.clip; d.set(-0.12, 0.72, -0.68); if (on) { this.root.worldToLocal(this.onPaper(h)); e.subVectors(c, h); d.lerp(e.normalize(), this.penK); } o.quaternion.setFromUnitVectors(UP, d.normalize()); o.position.copy(c).addScaledVector(d, on ? 0.152 - clamp(c.distanceTo(h), 0.1, 0.24) : 0.03);
   }
   /** Analytic two-bone reach to an offset from the shoulder (in the actor's own frame), elbow kept down and outward. */
   bendArm(m, off, wt, out) {

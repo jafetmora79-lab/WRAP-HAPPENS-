@@ -16,8 +16,8 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI, CLOCK = V(0.18,
 const LANE = -2.85, AISLE = LINE.z + 0.9, OUT = [DOOR.x, BACK - 0.9, FLOOR], UPSTAIRS = [[DOOR.x, BACK + 0.75, FLOOR], [STAIRS.x, STAIRS.z0 - 0.25, FLOOR], [STAIRS.x, STAIRS.z0 + 1.3, DECK], [4.75, -4.2, DECK]];
 /** Where everybody stands when they are not going anywhere, and how much room their body needs. */
 const HOME = { runner: [-5.4, -6.0, PI], wrapper: [COUNTER.x, COUNTER.z - 0.74, 0], loader: [3.05, AISLE, PI], press: [LINE.press + 0.62, AISLE, PI], supervisor: [-4.35, -2.6, 0] }, GIRTH = { santa: 0.62, supervisor: 0.42 }, SIDE = [5.12, -2.62], DROP = [SACK.x - 0.42, SACK.z - 0.4];
-const board = () => { const g = group(null); put(g, geo.box(0.36, 0.5, 0.025, 0.01), 'woodDark'); put(g, geo.box(0.31, 0.42, 0.012, 0), 'cream', [0, -0.01, 0.018]); put(g, geo.box(0.16, 0.06, 0.04, 0.01), 'brass', [0, 0.23, 0.015]); for (let i = 0; i < 5; i++) put(g, geo.box(0.2, 0.012, 0.004, 0), i % 2 ? 'red' : 'iron', [i % 2 ? -0.02 : 0, 0.13 - i * 0.07, 0.026]); return bake(g, { receive: false }); };
-const pencil = () => { const g = group(null); put(g, geo.cyl(0.016, 0.016, 0.22, 6), 'gold', [0, 0.06, 0]); put(g, geo.cone(0.016, 0.05, 6), 'cream', [0, -0.07, 0], [PI, 0, 0]); return bake(g, { receive: false }); };
+const board = () => { const g = group(null); put(g, geo.box(0.36, 0.5, 0.025, 0.01), 'woodDark'); put(g, geo.box(0.31, 0.42, 0.012, 0), 'cream', [0, -0.01, 0.018]); put(g, geo.box(0.16, 0.06, 0.055, 0.01), 'brass', [0, 0.23, 0.008]); put(g, geo.box(0.2, 0.26, 0.006, 0.002), 'leather', [0, -0.02, -0.014]); put(g, geo.cyl(0.05, 0.05, 0.01, 5), 'gold', [0, 0.02, -0.019], [PI / 2, 0, 0]); for (let i = 0; i < 5; i++) put(g, geo.box(0.2, 0.012, 0.004, 0), i % 2 ? 'red' : 'iron', [i % 2 ? -0.02 : 0, 0.13 - i * 0.07, 0.026]); const b = bake(g, { receive: false }); b.scale.setScalar(1.05); b.userData.clipboard = true; return b; };
+const pencil = () => { const g = group(null); put(g, geo.cyl(0.011, 0.011, 0.17, 6), 'gold', [0, 0.02, 0]); put(g, geo.cyl(0.0115, 0.0115, 0.03, 6), 'red', [0, 0.115, 0]); put(g, geo.cone(0.011, 0.03, 6), 'cream', [0, -0.08, 0], [PI, 0, 0]); const b = bake(g, { receive: false }); b.scale.setScalar(1.6); b.userData.pencil = true; return b; };
 const mug = () => { const g = group(null); put(g, geo.cyl(0.13, 0.11, 0.24, 12), 'cream'); put(g, geo.cyl(0.134, 0.128, 0.05, 12), 'red', [0, 0.05, 0]); put(g, geo.cyl(0.115, 0.115, 0.02, 12), 'woodDark', [0, 0.115, 0]); put(g, geo.torus(0.075, 0.022, 5, 10), 'cream', [-0.15, 0, 0]); return bake(g, { receive: false }); };
 const watch = () => { const g = group(null); put(g, geo.cyl(0.115, 0.115, 0.045, 16), 'gold', [0, 0, 0], [PI / 2, 0, 0]); put(g, geo.cyl(0.092, 0.092, 0.05, 16), 'white', [0, 0, 0.004], [PI / 2, 0, 0]); put(g, geo.box(0.012, 0.07, 0.01, 0), 'black', [0, 0.025, 0.034]); put(g, geo.box(0.05, 0.012, 0.01, 0), 'black', [0.02, 0, 0.034]); put(g, geo.torus(0.03, 0.01, 4, 8), 'gold', [0, 0.14, 0]); for (let i = 0; i < 6; i++) put(g, geo.ball(0.016, 0), 'gold', [0.03 * i, 0.17 - i * 0.055, -0.02 * i]); return bake(g, { receive: false }); };
 
@@ -108,11 +108,10 @@ export class Crew {
   *bossJob(a) {
     const spot = HOME.supervisor.slice(0, 2), rail = [-3.0, -2.45]; let k = 0, last = ''; yield* a.go([spot], { yaw: 0.35 });
     for (;;) {
-      let next; do next = ['read', 'write', 'crossed', 'clock', 'rail', 'desk', 'shake', 'board'][(Math.random() * 8) | 0]; while (next === last); last = next; k++;
+      let next; do next = ['read', 'write', 'write', 'clock', 'rail', 'desk', 'shake', 'board'][(Math.random() * 8) | 0]; while (next === last); last = next; k++;
       if (next === 'clock') { yield* a.turn(1.0); a.looking = CLOCK; a.strike('board'); yield* a.wait(1.8); a.looking = null; yield* a.act('write', 1.4); yield* a.turn(0.35); }
       else if (next === 'rail') { yield* a.go([rail], { yaw: 0.75, speed: 0.75 }); a.looking = this.nosy(a); yield* a.act('board', 2.4); a.looking = null; yield* a.act(Math.random() < 0.5 ? 'write' : 'shake', 2); yield* a.go([spot], { yaw: 0.35, speed: 0.75 }); }
       else if (next === 'desk') { yield* a.go([[-5.35, -2.95]], { yaw: PI, speed: 0.75 }); yield* a.act('read', 2); yield* a.go([spot], { yaw: 0.35, speed: 0.75 }); }
-      else if (next === 'crossed') { a.props.forEach((p) => (p.obj.visible = false)); a.looking = Math.random() < 0.6 ? this.nosy(a) : null; yield* a.act('crossed', 3.2); a.looking = null; a.props.forEach((p) => (p.obj.visible = true)); }
       else yield* a.act(next, 1.6 + Math.random() * 1.8); yield* a.wait(0.5 + Math.random() * 1.2);
     }
   }
