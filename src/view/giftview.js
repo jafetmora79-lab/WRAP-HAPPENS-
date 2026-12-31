@@ -36,7 +36,7 @@ export class GiftView {
     this.model?.root.removeFromParent();
     this.model = makeModel(this.g.def); this.body.add(this.model.root);
     this.size = this.model.size.clone().multiplyScalar(this.base); this.reach = (this.model.reach ?? this.model.size).clone().multiplyScalar(this.base); this.reach.ball = (this.model.reach?.ball || 0) * this.base;
-    if (this.g.has('golden')) this.model.root.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.color?.lerp(new THREE.Color('#ffc53d'), 0.62); m.material.metalness = 0.55; m.material.roughness = 0.38; m.material.emissive = new THREE.Color('#7a4a00'); m.material.emissiveIntensity = 0.45; m.material.emissiveMap = null; } });
+    if (this.g.has('golden')) this.model.root.traverse((m) => { if (m.isMesh && m.material.emissive) { m.material = m.material.clone(); m.material.color?.lerp(new THREE.Color('#ffc53d'), 0.62); m.material.metalness = 0.55; m.material.roughness = 0.38; m.material.emissive = new THREE.Color('#7a4a00'); m.material.emissiveIntensity = 0.45; m.material.emissiveMap = null; } });
   }
   setMods() {
     const g = this.g, s = this.model.size;

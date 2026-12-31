@@ -3,3 +3,4 @@ dist
 .vite
 tests/e2e/output
 standalone
+trailer/
