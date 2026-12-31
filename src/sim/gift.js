@@ -1,5 +1,6 @@
 import { GIFTS } from '../config/gifts.js';
 import { MODIFIERS } from '../config/modifiers.js';
+import { HANDLING } from '../config/handling.js';
 import { smooth, lerp } from '../core/util.js';
 
 // The one authoritative state machine. Any transition not listed here is refused.
@@ -16,11 +17,11 @@ const NEXT = {
   HELD: ['ACTIVE', 'SECURED', 'ON_WRAPPING_STATION'],
   NEUTRALIZING: ['ACTIVE', 'SECURED', 'ON_WRAPPING_STATION'],
   SECURED: ['HELD', 'ACTIVE', 'ON_WRAPPING_STATION'],
-  ESCAPING: ['ACTIVE', 'QUEUED'],
+  ESCAPING: ['ACTIVE', 'QUEUED', 'NEUTRALIZING'],
   ON_WRAPPING_STATION: ['FOLDING', 'ESCAPING', 'HELD', 'NEUTRALIZING'],
-  FOLDING: ['SEALED', 'ON_WRAPPING_STATION', 'ESCAPING'],
+  FOLDING: ['SEALED', 'ON_WRAPPING_STATION', 'ESCAPING', 'NEUTRALIZING'],
   SEALED: ['DECORATED', 'FOLDING'],
-  DECORATED: ['DISPATCHED', 'FOLDING'],
+  DECORATED: ['DISPATCHED', 'FOLDING', 'SEALED'],
   DISPATCHED: [],
 };
 let nextId = 1;
@@ -49,7 +50,14 @@ export class Gift {
     this.pose = { alert: 0, open: 0, inflate: 0, moving: 0, spikes: 0, on: 1, unwind: 0 };
     this.b = {};                   // behaviour scratch space
     this.method = this.def.method;
-    this.usesNeeded = this.def.toolUses || 1;
+    // body on the table
+    const h = this.h = HANDLING[id], k = this.scale = mods.includes('giant') ? MODIFIERS.giant.scale : 1;
+    this.r = h.body.r * k; this.m = h.body.m * k ** 3; this.bounce = h.body.bounce || 0; this.drag = 5;
+    this.vx = this.vy = this.vz = 0; this.want = null; this.kin = false; this.odo = 0;
+    this.anim = 'idle';            // what the body is doing: idle look clean walk run swat reach eat calm crouch jump struggle startled snap sniff
+    this.covered = {};             // sharp regions that have been padded
+    this.contained = false;        // shut in its cardboard box for good
+    this.usesNeeded = h.regions ? Object.keys(h.regions).length : this.def.toolUses || 1;
     this.tapeNeeded = mods.includes('giant') ? MODIFIERS.giant.tape : 1;
   }
   has(mod) { return this.mods.includes(mod); }
@@ -63,6 +71,17 @@ export class Gift {
   get loose() { return this.state === S.ACTIVE && !this.tween; }
   get onBench() { return this.state === S.ACTIVE || this.state === S.HELD || this.state === S.NEUTRALIZING || this.state === S.SECURED || this.state === S.ESCAPING; }
 
+  /** Sharp regions still uncovered. */
+  get bare() { return this.secured || !this.h.regions ? [] : Object.keys(this.h.regions).filter((k) => !this.covered[k]); }
+  /** Would holding it here hurt? `at` is in units of the model's box: x -0.5..0.5, y 0..1. */
+  hurts(at) {
+    const h = this.h; if (this.secured || !h.grip || !at || at.y <= h.grip[1]) return null;
+    if (h.regions) { const hit = Object.entries(h.regions).filter(([, r]) => Math.hypot(r.at[0] - at.x, r.at[1] - at.y) < r.r * 1.7).sort((a, b) => Math.hypot(a[1].at[0] - at.x, a[1].at[1] - at.y) - Math.hypot(b[1].at[0] - at.x, b[1].at[1] - at.y))[0]; if (hit && this.covered[hit[0]]) return null; }
+    return h.hurt;
+  }
+  get body() { return !this.tween && (this.state === S.ACTIVE || this.state === S.SECURED || this.state === S.ESCAPING || (this.state === S.NEUTRALIZING && !this.station)); }
+  /** Ballistic jump that comes down at (x, z). */
+  leap(x, z, vy = 3.4) { const t = (2 * vy) / 15 + 0.01; this.vy = vy; this.y = Math.max(this.y, 0.01); this.vx = ((x - this.x) / t) * 1.06; this.vz = ((z - this.z) / t) * 1.06; this.want = null; if (Math.hypot(this.vx, this.vz) > 0.1) this.b.face = Math.atan2(this.vx, this.vz); }
   moveTo(x, z, height, dur, then) {
     this.tween = { x0: this.x, z0: this.z, y0: this.y, x, z, h: height, t: 0, dur: Math.max(dur, 0.01), then };
     this.pose.moving = 1;
@@ -74,7 +93,7 @@ export class Gift {
     w.t = Math.min(1, w.t + dt / w.dur);
     const k = w.h > 0.05 ? w.t : smooth(w.t);
     this.x = lerp(w.x0, w.x, k); this.z = lerp(w.z0, w.z, k);
-    this.y = lerp(w.y0, 0, k) + Math.sin(Math.PI * w.t) * w.h;
-    if (w.t >= 1) { this.tween = null; this.y = 0; this.pose.moving = 0; w.then?.(); }
+    this.y = lerp(w.y0, w.y1 ?? 0, k) + Math.sin(Math.PI * w.t) * w.h;
+    if (w.t >= 1) { this.tween = null; this.y = w.y1 ?? 0; this.pose.moving = 0; w.then?.(); }
   }
 }

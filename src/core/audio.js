@@ -45,7 +45,7 @@ export class AudioManager {
     tick(); setInterval(() => this.ctx.state === 'running' && tick(), 300);
   }
 }
-const GAP = { hover: 0.05, bounce: 0.16, warn: 0.3, coin: 0.03, chatter: 0.3, tick: 0.2, fold: 0.05 };
+const GAP = { thud: 0.12, scratch: 0.12, card: 0.06, rustle: 0.05, tape: 0.09, hover: 0.05, bounce: 0.16, warn: 0.3, coin: 0.03, chatter: 0.3, tick: 0.2, fold: 0.05 };
 const SOUNDS = {
   hover: (a) => a.tone(900, { to: 1000, dur: 0.04, vol: 0.03 }), click: (a) => { a.tone(520, { to: 300, type: 'triangle', dur: 0.07, vol: 0.16 }); a.hiss(2600, { dur: 0.03, vol: 0.06 }); },
   bell: (a) => [0, 0.13].forEach((at) => { a.tone(1568, { dur: 0.6, vol: 0.1, at }); a.tone(3951, { dur: 0.3, vol: 0.04, at }); }),
@@ -64,6 +64,9 @@ const SOUNDS = {
   quota: (a) => [0, 4, 7, 12, 7, 12, 16].forEach((n, i) => { a.tone(523 * 2 ** (n / 12), { type: 'triangle', dur: 0.35, vol: 0.15, at: i * 0.1 }); a.tone(1046 * 2 ** (n / 12), { dur: 0.5, vol: 0.05, at: i * 0.1 }); }), shiftEnd: (a) => [0, 0.5, 1].forEach((at) => { a.tone(392, { dur: 1.2, vol: 0.2, at }); a.tone(787, { dur: 0.8, vol: 0.08, at }); a.tone(1181, { dur: 0.6, vol: 0.05, at }); }),
   fail: (a) => [0, -2, -4, -7].forEach((n, i) => a.tone(330 * 2 ** (n / 12), { type: 'triangle', dur: 0.4, vol: 0.14, at: i * 0.2 })), hurry: (a) => [0, 0.2, 0.4].forEach((at) => a.tone(880, { type: 'square', dur: 0.09, vol: 0.06, at })), tock: (a) => a.tone(1100, { dur: 0.03, vol: 0.06 }),
   machine: (a) => { a.tone(90, { to: 60, type: 'square', dur: 0.07, vol: 0.07 }); a.hiss(1500, { dur: 0.05, vol: 0.07, at: 0.05 }); }, brake: (a) => { a.hiss(3200, { to: 1200, dur: 0.6, vol: 0.2, q: 9 }); a.tone(1400, { to: 700, type: 'sawtooth', dur: 0.5, vol: 0.04 }); }, thwump: (a) => { a.tone(140, { to: 50, dur: 0.18, vol: 0.35 }); a.hiss(800, { dur: 0.1, vol: 0.12 }); }, crack: (a) => { a.hiss(4800, { dur: 0.07, vol: 0.24 }); a.tone(2300, { to: 1400, dur: 0.08, vol: 0.08 }); }, event: (a) => [0, 3, 7].forEach((n, i) => a.tone(440 * 2 ** (n / 12), { type: 'triangle', dur: 0.25, vol: 0.12, at: i * 0.08 })), burst: (a) => { a.tone(120, { to: 420, type: 'sawtooth', dur: 0.16, vol: 0.12 }); a.hiss(900, { to: 4000, dur: 0.3, vol: 0.26 }); },
+  thud: (a, f = 1) => { a.tone(120, { to: 55, dur: 0.1, vol: Math.min(0.26, 0.1 + f * 0.05) }); a.hiss(420, { dur: 0.04, vol: 0.06 }); }, ow: (a) => a.tone(620, { to: 340, type: 'triangle', dur: 0.16, vol: 0.13, at: 0.04 }),
+  card: (a) => { a.hiss(620, { to: 1100, dur: 0.1, vol: 0.16, q: 1.2 }); a.tone(170, { to: 120, dur: 0.06, vol: 0.09 }); }, cardShut: (a) => { a.tone(150, { to: 82, dur: 0.11, vol: 0.24 }); a.hiss(900, { to: 500, dur: 0.09, vol: 0.18 }); },
+  cardTear: (a) => { for (let i = 0; i < 9; i++) a.hiss(420 + Math.random() * 700, { dur: 0.06, vol: 0.26, at: i * 0.034, q: 0.9 }); a.tone(130, { to: 60, type: 'sawtooth', dur: 0.28, vol: 0.07 }); }, scratch: (a) => { for (let k = 0; k < 2; k++) for (let i = 0; i < 4; i++) a.hiss(1500 + i * 380, { to: 900, dur: 0.045, vol: 0.13, at: k * 0.2 + i * 0.026, q: 2.4 }); },
   // cast
   hiss: (a) => { a.hiss(3600, { to: 5200, dur: 0.55, vol: 0.2, type: 'highpass', attack: 0.06 }); a.tone(420, { to: 640, type: 'sawtooth', dur: 0.35, vol: 0.035 }); }, purr: (a) => { for (let i = 0; i < 9; i++) a.tone(62, { to: 50, type: 'sawtooth', dur: 0.05, vol: 0.09, at: i * 0.06 }); a.tone(560, { to: 740, type: 'triangle', dur: 0.25, vol: 0.05 }); },
   honk: (a) => [0, 0.17].forEach((at) => { a.tone(330, { to: 250, type: 'sawtooth', dur: 0.15, vol: 0.13, at }); a.tone(495, { to: 370, type: 'square', dur: 0.13, vol: 0.05, at }); }), ribbit: (a) => { for (let i = 0; i < 5; i++) a.tone(170 + i * 22, { type: 'square', dur: 0.03, vol: 0.08, at: i * 0.036 }); },

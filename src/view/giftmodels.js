@@ -14,8 +14,8 @@ const BUILD = {
       for (const q of [0.25, 0.75]) { x.beginPath(); x.ellipse(q * w, h / 2, w * 0.115, h * 0.36, 0, 0, 7); x.stroke(); }
     });
     put(b, new THREE.SphereGeometry(0.5, 14, 10), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, flatShading: true }));
-    const face = group(r, 0, 0.55, 0.36); eyes(face, 0.06, 0.05, 0.15, 0.1, 0.35); put(face, geo.torus(0.09, 0.02, 4, 8, 3), 'black', [0, -0.1, 0.1]);
-    return done(r, [1, 1, 1], (p, t, dt, g) => { if (p.moving && !g.secured) { b.rotation.x += dt * 5 * g.speed; } face.position.y = 0.55 + Math.sin(t * 9) * 0.012; });
+    const face = group(b, 0, 0.05, 0.36); eyes(face, 0.06, 0.05, 0.15, 0.1, 0.35); put(face, geo.torus(0.09, 0.02, 4, 8, 3), 'black', [0, -0.1, 0.1]);
+    return { ...done(r, [1, 1, 1], () => {}), ball: b };
   },
   robot() {
     const r = group(), body = group(r, 0, 0.3, 0);

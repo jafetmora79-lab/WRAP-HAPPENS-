@@ -1,7 +1,9 @@
 import { open } from './driver.mjs';
+import { playShift, shop } from '../bots.mjs';
+import { makeRng } from '../../src/core/util.js';
 import http from 'node:http';
 import fs from 'node:fs';
-import { act } from './player.mjs';
+import { act, pull, log } from './player.mjs';
 const ui = (t, a, i = 0) => t.page.locator(`#ui [data-a="${a}"]`).nth(i).click();
 const save = (t) => t.ev(() => JSON.parse(localStorage.getItem('wrap-happens.save')));
 const G = ['frog', 'basketball', 'robot', 'cactus', 'crab', 'hedgehog', 'pufferfish', 'jack', 'umbrella', 'fan', 'magnet', 'teeth', 'cat', 'goose', 'raccoon'];
@@ -13,8 +15,8 @@ export const parts = {
     const t = await open(); await t.run(6); await t.shot('01-main-menu');
     await ui(t, 'new'); await t.run(1); await ui(t, 'go'); await t.run(3); ok('lesson starts with the clock held', await t.ev(() => __WH.shift.tutorial && __WH.shift.timeLeft === __WH.shift.totalTime));
     await t.shot('02-first-shift');
-    const seen = new Set(); for (let i = 0; i < 60 && await t.ev(() => !!__WH.game.lesson); i++) { seen.add(await t.ev(() => document.querySelector('.coach p')?.textContent)); await act(t); }
-    ok('lesson completed with the mouse', await t.ev(() => !__WH.game.lesson && __WH.shift.stats.delivered === 1 && !__WH.shift.tutorial), `${seen.size} messages`);
+    const seen = new Set(); for (let i = 0; i < 280 && await t.ev(() => !!__WH.game.lesson); i++) { seen.add(await t.ev(() => document.querySelector('.coach p')?.textContent)); await act(t); }
+    ok('lesson completed with the mouse', await t.ev(() => !__WH.game.lesson && __WH.shift.stats.delivered === 3 && !__WH.shift.tutorial), `${seen.size} messages`);
     const left = await t.ev(() => __WH.shift.timeLeft); await t.run(2); ok('clock runs after the lesson', await t.ev((l) => __WH.shift.timeLeft < l, left));
     // refresh mid-shift: no coins kept, lesson not repeated
     await t.page.reload(); await t.page.waitForFunction('window.__WH && __WH.models().length === 7'); await t.ev('__WH.game.keepRunning = true; __WH.lazy()'); let s = await save(t);
@@ -33,48 +35,95 @@ export const parts = {
     await ui(t, 'new'); await t.page.waitForSelector('dialog[open]'); await t.page.locator('dialog [data-a=no]').click(); ok('declining keeps the save', (await save(t)).coins === s.coins); await ui(t, 'new'); await t.page.locator('dialog [data-a=yes]').click(); await t.page.waitForSelector('.intro'); ok('accepting starts over', (await save(t)).coins === 0);
     return t;
   },
-  async gifts(ok) {
+  /** Every present from belt to chute with a real mouse. Split in three so it runs side by side. */
+  async gifts(ok, from = 0, to = 15) {
     const t = await open({ save: veteran() });
-    for (const id of G) {
-      await t.ev((x) => { __WH.night(5); __WH.clearBelt(); __WH.spawn(x); }, id); let n = 0; for (; n < 60 && await t.ev(() => __WH.shift.stats.delivered < 1); n++) await act(t);
-      const r = await t.ev(() => ({ d: __WH.shift.stats.delivered, left: __WH.shift.gifts.length })); ok(`${id}: calmed, wrapped and shipped by mouse`, r.d === 1 && r.left === 0, `${n} actions`);
-      if (id === 'cat') { await t.ev(() => { __WH.night(5); __WH.clearBelt(); __WH.spawn('cat'); }); await t.run(4); const b = await t.bin('fish'); await t.click(b); await t.page.mouse.move(b.x + 60, b.y + 60); await t.shot('03-neutralizing'); await t.page.mouse.click(700, 420, { button: 'right' }); ok('right click puts the tool back', await t.ev(() => __WH.game.input.tool === null)); }
+    for (const id of G.slice(from, to)) {
+      await t.ev((x) => { __WH.night(5); __WH.clearBelt(); __WH.spawn(x); }, id); let n = 0; for (; n < 110 && await t.ev(() => __WH.shift.stats.delivered < 1); n++) await act(t);
+      const r = await t.ev(() => ({ d: __WH.shift.stats.delivered, left: __WH.shift.gifts.length, s: __WH.shift.totalTime - __WH.shift.timeLeft })); ok(`${id}: handled, wrapped and shipped by mouse`, r.d === 1 && r.left === 0, `${r.s.toFixed(0)} s of play`);
     }
     return t;
   },
+  async gifts1(ok) { return parts.gifts(ok, 0, 5); }, async gifts2(ok) { return parts.gifts(ok, 5, 10); }, async gifts3(ok) { return parts.gifts(ok, 10, 15); },
+  /** The hands themselves: what a click may not do, what a drag must do. */
+  async hands(ok) {
+    const t = await open({ save: veteran() }), mat = { x: 0.12, y: 0.35, z: 0.42 }, flaps = () => t.ev(() => Object.fromEntries(Object.entries(__WH.shift.stations[0].flaps).map(([k, f]) => [k, [f.on, +f.t.toFixed(3)]]))), on = async () => Object.values(await flaps()).filter((f) => f[0]).length;
+    const to = async (id, what) => { await t.ev((x) => { __WH.night(5); __WH.clearBelt(); __WH.spawn(x); }, id); for (let i = 0; i < 70; i++) { const a = await t.ev(() => { const q = __WH.guide(); return q && { what: q.what, open: __WH.game.floor.stations[0].open }; }); if (a && [what].flat().includes(a.what)) return true; await act(t); } return false; }, next = () => t.ev(() => { const a = __WH.guide(); return { id: a.id, what: a.what, path: a.path.map((v) => __WH.screen(v)) }; });
+    ok('robot reaches the mat', await to('robot', 'sides')); const c = await t.at(mat);
+    // 1: clicking never wraps, anywhere on the station
+    for (let i = 0; i < 30; i++) { await t.click(c); await t.run(0.12); } ok('30 clicks on the present fold nothing', (await on()) === 0 && (await t.stage()) === 'sides');
+    let a = await next(); for (let i = 0; i < 30; i++) { await t.click(a.path[0]); await t.run(0.12); } for (let x = -150; x <= 150; x += 30) for (const y of [-70, 0, 60]) { await t.click({ x: c.x + x, y: c.y + y }); await t.run(0.04); } ok('clicking the flap or anywhere round it folds nothing', (await on()) === 0);
+    // 3: let go early
+    a = await next(); await pull(t, a.path, { stop: 0.5 }); const half = (await flaps())[a.id]; const falls = []; for (let i = 0; i < 9; i++) { await t.run(1 / 30); falls.push((await flaps())[a.id][1]); } ok('a flap let go early slides back smoothly', !half[0] && falls.every((v, i) => !i || v <= falls[i - 1]) && falls[1] > 0.02 && falls.at(-1) < 0.05 && falls.every((v, i) => !i || falls[i - 1] - v < 0.2), falls.map((v) => v.toFixed(2)).join(' '));
+    // wrong direction, empty bench
+    a = await next(); const [p0, p1] = [a.path[0], a.path[14]]; await pull(t, a.path.map((p) => ({ x: p0.x - (p.x - p0.x), y: p0.y + 40 }))); await t.run(0.4); ok('pulling the wrong way folds nothing', (await on()) === 0);
+    await pull(t, Array.from({ length: 9 }, (_, i) => ({ x: c.x - 170 + i * 45, y: c.y + 128 }))); await t.run(0.4); ok('dragging across empty bench folds nothing', (await on()) === 0);
+    // 2: one gesture, one flap, even when the hand keeps going
+    a = await next(); await pull(t, [...a.path, ...Array.from({ length: 24 }, (_, i) => ({ x: c.x + Math.cos(i * 0.8) * 150, y: c.y + Math.sin(i * 0.8) * 90 }))], { speed: 1500 }); await t.run(0.5); ok('one long wild gesture folds exactly one flap', (await on()) === 1 && (await flaps())[a.id][0]);
+    // follows the hand
+    a = await next(); await t.page.mouse.move(a.path[0].x, a.path[0].y); await t.run(0.1); await t.page.mouse.down(); const live = []; for (let i = 1; i < 12; i++) { await t.page.mouse.move(a.path[i].x, a.path[i].y); await t.run(0.05); live.push(await t.ev((id) => __WH.game.floor.stations[0].parcel.panels[id].t, a.id)); } await t.shot('04-wrapping-halfway'); await t.page.mouse.move(a.path[4].x, a.path[4].y); await t.run(0.3); const back = await t.ev((id) => __WH.game.floor.stations[0].parcel.panels[id].t, a.id); await t.page.mouse.up(); await t.run(0.5);
+    ok('the paper follows the pointer, forwards and back', live.at(-1) > 0.6 && live.every((v, i) => !i || v >= live[i - 1] - 0.03) && back < live.at(-1) - 0.25 && (await on()) === 1, `${live.map((v) => v.toFixed(2)).join(' ')} then ${back.toFixed(2)}`);
+    for (let i = 0; i < 12 && (await t.stage()) !== 'tape'; i++) await act(t); ok('every flap done by dragging', (await t.stage()) === 'tape');
+    // tape
+    await t.run(0.4); for (let i = 0; i < 30; i++) { await t.click(c); await t.run(0.06); } ok('clicking does not tape', (await t.stage()) === 'tape'); a = await next(); await pull(t, a.path, { stop: 0.62 }); await t.run(1); ok('a short strip does not count', (await t.stage()) === 'tape');
+    a = await next(); const grow = []; await t.page.mouse.move(a.path[0].x, a.path[0].y); await t.page.mouse.down(); for (const p of a.path.slice(1)) { await t.page.mouse.move(p.x, p.y); await t.run(0.07); grow.push(await t.ev(() => __WH.game.floor.stations[0].hold.tape)); } await t.page.mouse.up(); await t.run(1); ok('tape grows along the seam and sticks', (await t.stage()) === 'bow' && grow.at(-1) > 0.9 && grow.filter((v) => v > 0.05 && v < 0.95).length > 3, grow.map((v) => v.toFixed(2)).join(' '));
+    // bow and chute
+    for (let i = 0; i < 20; i++) { await t.click(c); await t.run(0.06); } ok('clicking does not add a bow', (await t.stage()) === 'bow'); await act(t); await t.run(0.8); ok('a bow set on top stays', (await t.stage()) === 'done'); await t.shot('05-finished-present');
+    for (let i = 0; i < 30; i++) { await t.click(c); await t.run(0.08); } ok('clicking a finished parcel does not ship it', await t.ev(() => __WH.shift.stats.delivered === 0)); await pull(t, [c, { x: c.x + 60, y: c.y }, { x: c.x + 40, y: c.y + 50 }], { speed: 200, dwell: 0.4 }); await t.run(1); ok('put down on the bench, it goes back to the mat', await t.ev(() => __WH.shift.stats.delivered === 0));
+    a = await next(); await pull(t, a.path); const fly = await t.ev(() => __WH.game.floor.flights.length); await t.run(1.5); ok('carried to the chute, it flies in and slides away', fly === 1 && await t.ev(() => __WH.shift.stats.delivered === 1 && __WH.game.floor.flights.length === 0));
+    return t;
+  },
+  /** Night one's three presents and what they do when handled badly. */
+  async trouble(ok) {
+    const t = await open({ save: veteran() }); await t.ev(() => __WH.night(5)); await t.run(3); const fresh = async (...ids) => { await t.ev((x) => { __WH.night(5); __WH.clearBelt(); x.forEach((q) => __WH.spawn(q)); const s = __WH.shift; __WH.seen = {}; for (const e of ['boxShake', 'boxTear', 'breakout', 'contained', 'ouch', 'punctured', 'patched', 'swat', 'nudge', 'knock', 'fed', 'slipped']) s.on(e, () => { __WH.seen[e] ??= __WH.api_time?.() ?? s.timeLeft; }); }, ids); await t.run(3.2 * ids.length); }, seen = (e) => t.ev((x) => x in __WH.seen, e), at = (id) => t.ev((x) => { const g = __WH.shift.gifts.find((q) => q.id === x), v = g && __WH.game.floor.view(g); return g && { x: g.x, y: g.y, z: g.z, state: g.state, secured: g.secured, on: !!g.station, anim: g.anim, r: g.r, h: v.size.y }; }, id);
+    const part = async (id, f, dx = 0) => { const g = await at(id); return t.at({ x: g.x + dx, y: g.y + g.h * f, z: g.z }); }, mat = await t.at({ x: 0.12, y: 0.5, z: 0.42 }), line = (a, b, n = 8) => Array.from({ length: n + 1 }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n }));
+    // 6: cactus by the spikes, then by the pot
+    await fresh('cactus'); for (const [f, dx] of [[0.88, 0], [0.62, -0.3], [0.7, 0.3]]) { const p = await part('cactus', f, dx); await pull(t, line(p, mat)); await t.run(0.4); } let g = await at('cactus'); ok('a cactus grabbed by its spikes stings and stays put', !g.on && await seen('ouch') && g.x < -1); await pull(t, line(await part('cactus', 0.16), mat)); await t.run(0.8); g = await at('cactus'); ok('held by the pot it can be carried', g.on, JSON.stringify(g));
+    // 7: bare spikes ruin the paper
+    for (let i = 0; i < 6 && !(await seen('punctured')); i++) { const a = await t.ev(() => { const s = __WH.shift, v = __WH.game.floor.stations[0], id = s.open(s.stations[0])[0]; return v.path(id).map((q) => __WH.screen(q)); }); await pull(t, a); await t.run(0.4); } await t.shot('07-torn-by-cactus'); const torn = await t.ev(() => ({ torn: Object.values(__WH.shift.stations[0].torn).filter(Boolean).length, shown: Object.values(__WH.game.floor.stations[0].tears).filter((x) => x.visible).length })); ok('an unpadded cactus visibly rips the paper', await seen('punctured') && torn.torn === 1 && torn.shown === 1, JSON.stringify(torn));
+    ok('pad, patch, finish: the ripped cactus still ships', await until(t, () => __WH.shift.stats.delivered === 1, 60) && await seen('patched'));
+    // 8: done properly
+    await fresh('cactus'); ok('a padded cactus wraps without a scratch', await until(t, () => __WH.shift.stats.delivered === 1, 60) && !(await seen('punctured')) && await t.ev(() => __WH.shift.stats.perfect === 1));
+    // 9 to 11: the cat
+    await fresh('cat'); for (let i = 0; i < 12 && !(await at('cat')).on; i++) { await pull(t, line(await part('cat', 0.5), mat), { speed: 1600, reach: 0.1 }); await t.run(0.5); } ok('an angry cat can be forced into the box', (await at('cat')).on); await t.run(1); await t.shot('08-cat-in-box'); for (let i = 0; i < 40 && !(await seen('breakout')); i++) await t.run(0.25); g = await at('cat');
+    ok('it shakes the box, tears it and gets out', await seen('boxShake') && await seen('boxTear') && await seen('breakout') && !g.on); await t.run(0.3); const a = await at('cat'); await t.run(0.35); const b = await at('cat'); await t.shot('09-cat-escapes'); ok('it runs off across the bench instead of teleporting', Math.hypot(a.x - b.x, a.z - b.z) > 0.15 && Math.hypot(a.x - b.x, a.z - b.z) < 1.6, `${Math.hypot(a.x - b.x, a.z - b.z).toFixed(2)} units in 0.35 s, ${b.anim}`);
+    await t.run(1.5); ok('fed, caught, boxed and shipped after all', await until(t, () => __WH.shift.stats.delivered === 1, 80) && await seen('contained'));
+    // 12: the ball
+    await fresh('cactus', 'basketball'); let worst = 9, fx = 0; for (let k = 0; k < 7; k++) { const b0 = await at('basketball'); if (!b0 || b0.state !== 'ACTIVE') { await t.run(1); continue; } const from = await part('basketball', 0.5), c = await at('cactus'), aim = await t.at(k % 2 ? { x: 1.27, y: 0.4, z: -0.9 } : { x: c.x, y: 0.4, z: c.z }); await pull(t, line(from, { x: (from.x * 2 + aim.x) / 3, y: (from.y * 2 + aim.y) / 3 }, 4), { speed: 2400, reach: 0.05 });
+      for (let i = 0; i < 36; i++) { await t.run(1 / 30); const m = await t.ev(() => { const s = __WH.shift, p = s.gifts.find((q) => q.id === 'basketball'), q = s.gifts.find((x) => x.id === 'cactus'); if (!p || p.state !== 'ACTIVE' || p.y > 0.35) return [9, 0]; return [Math.hypot(p.x - q.x, p.z - q.z) / (p.r + q.r), s.table.fixed.filter((f) => { const lx = f.r ? 9 : Math.abs((p.x - f.x) * f.c + (p.z - f.z) * f.s), lz = f.r ? 9 : Math.abs(-(p.x - f.x) * f.s + (p.z - f.z) * f.c); return lx < f.hx && lz < f.hz && p.y < f.top; }).length]; }); worst = Math.min(worst, m[0]); fx += m[1]; } }
+    ok('the ball bounces off the cactus and the machinery, never through', worst > 0.86 && !fx && (await seen('knock')), `closest ${worst.toFixed(2)} of touching distance`); return t;
+  },
   async wrapping(ok) {
     const t = await open({ save: veteran() }); await t.ev(() => { __WH.night(5); __WH.clearBelt(); __WH.spawn('cat'); }); await t.run(4);
-    // drag a tool from its bin straight onto the gift, then drag the gift onto the mat
-    let g = await t.gift(); await t.drag(await t.bin('fish'), g.p); await t.run(2.5); g = await t.gift(); ok('dragging a fish onto the cat calms it', g.secured); const c = await t.at({ x: 0.12, y: 0.3, z: 0.42 }); await t.drag(g.p, c); await t.run(1); ok('dragging the cat onto the mat places it', (await t.stage()) === 'sides', await t.stage());
-    await t.drag({ x: c.x - 150, y: c.y }, { x: c.x + 60, y: c.y }); await t.run(0.16); await t.shot('04-wrapping-halfway'); await t.drag({ x: c.x + 150, y: c.y }, { x: c.x - 60, y: c.y }); await t.run(0.5); ok('two swipes fold the sides', (await t.stage()) === 'ends');
-    await t.drag({ x: c.x, y: c.y + 90 }, { x: c.x, y: c.y - 60 }); await t.run(0.4); await t.drag({ x: c.x, y: c.y - 120 }, { x: c.x, y: c.y + 40 }); await t.run(0.7); ok('two swipes fold the ends', (await t.stage()) === 'tape', await t.stage());
-    await t.drag({ x: c.x - 80, y: c.y - 40 }, { x: c.x + 90, y: c.y - 40 }, 12); await t.run(0.9); ok('a swipe tapes the seam', (await t.stage()) === 'bow', await t.stage());
-    await t.drag(await t.at({ x: 2.1, y: 0.28, z: -1.15 }), c); await t.run(0.9); ok('dragging a bow finishes it', (await t.stage()) === 'done', await t.stage()); await t.shot('05-finished-present');
-    await t.drag(c, { x: c.x + 330, y: c.y }, 10); await t.run(1.5); ok('throwing it right ships it', await t.ev(() => __WH.shift.stats.delivered === 1 && __WH.shift.earned > 0 || __WH.shift.stats.delivered === 1));
-    // unsecured gift on the mat bursts out and is recoverable
-    await t.ev(() => { __WH.clearBelt(); __WH.spawn('cactus'); }); await t.run(4); g = await t.gift(); await t.drag(g.p, c); await t.run(1); for (let i = 0; i < 12; i++) { await t.click(c); await t.run(0.5); } const st = await t.ev(() => __WH.shift.stats.delivered); ok('an unsecured cactus cannot be shipped', st === 1);
-    ok('and is recoverable afterwards', await until(t, () => __WH.shift.stats.delivered === 2, 40));
+    let g = await t.gift(), c = await t.at({ x: 0.12, y: 0.4, z: 0.42 }); const b = await t.bin('fish'); await t.click(b); await t.page.mouse.move(b.x + 60, b.y + 60); await t.run(0.1); await t.shot('03-neutralizing'); ok('a clicked tool stays in the hand', await t.ev(() => __WH.game.input.tool === 'fish')); await t.page.mouse.click(700, 420, { button: 'right' }); ok('right click puts the tool back', await t.ev(() => !__WH.game.input.tool));
+    // loose on the mat: it bursts out and is recoverable
+    await t.ev(() => { __WH.clearBelt(); __WH.spawn('robot'); }); await t.run(4); for (let i = 0; i < 6 && (await t.stage()) === 'empty'; i++) { g = await t.gift(); await t.drag(g.p, c); await t.run(0.7); } const o = await t.ev(() => { const v = __WH.game.floor.stations[0]; return __WH.shift.stations[0].gift && v.path('L').map((q) => __WH.screen(q)); }); if (o) await pull(t, o); await t.run(1.2); ok('a loose robot cannot be wrapped', await t.ev(() => !__WH.shift.stations[0].gift)); ok('and is recoverable afterwards', await until(t, () => __WH.shift.stats.delivered === 1, 60));
     // pause and focus
     await t.page.keyboard.press('Escape'); ok('Escape pauses', await t.ev(() => __WH.game.mode === 'paused')); const l = await t.ev(() => __WH.shift.timeLeft); await t.run(3); ok('time stops while paused', await t.ev((x) => __WH.shift.timeLeft === x, l)); await t.shot('11-paused'); await t.page.keyboard.press('Escape'); ok('Escape resumes', await t.ev(() => __WH.game.mode === 'play'));
     await t.ev(() => { __WH.game.keepRunning = false; dispatchEvent(new Event('blur')); }); ok('losing focus pauses', await t.ev(() => __WH.game.mode === 'paused')); await ui(t, 'resume');
     const cat = await t.bin('fish'); await t.click(cat); await t.ev(() => dispatchEvent(new Event('blur'))); ok('focus loss puts the tool away', await t.ev(() => !__WH.game.input.tool)); await ui(t, 'resume');
-    const max = await t.ev(() => __WH.all()); await t.ev((u) => { __WH.night(5, u); }, max); for (let i = 0; i < 30; i++) await act(t); await t.shot('07-automated-workshop'); ok('the automated workshop delivers', await until(t, () => __WH.shift.stats.delivered > 4, 160)); return t;
+    return t;
   },
-  /** The whole campaign with a real mouse and real purchases, from "New game" to the final evaluation. */
-  async campaign(ok) {
-    const t = await open(); await ui(t, 'new'); const log = [];
-    for (let guard = 0; guard < 9; guard++) {
-      await t.page.waitForSelector('.intro'); await ui(t, 'go'); const night = await t.ev(() => __WH.shift.night); let i = 0, max = 0;
-      for (let now = {}; !now.over; now = await act(t)) if (now.met) { await t.page.locator('.finish').click(); break; } max = await t.ev(() => __WH.game.stage.renderer.info.memory.geometries);
-      const r = await t.ev(() => ({ d: __WH.game.result.delivered, ok: __WH.game.result.success, c: __WH.game.result.coins })); log.push(`n${night}:${r.d}${r.ok ? '' : ' FAILED'} +${r.c}c geo${max}`);
-      await t.page.waitForSelector('.report', { timeout: 10000 }); if (night === 2) await t.shot('06-shift-summary'); await ui(t, 'next'); if (await t.page.locator('.final').count()) break;
-      await t.page.waitForSelector('.catalogue'); if (night === 2) await t.shot('08-shop');
-      for (let tab = 0; tab < 3; tab++) { await ui(t, 'tab', tab); for (let k = 0; k < 12; k++) { const b = t.page.locator('.buy:not(.poor)'); if (!await b.count()) break; await b.first().click(); } }
-      await ui(t, 'go').catch(() => {});
-    }
-    const s = await save(t); ok('campaign finished from scratch by mouse', s.completed && !!s.rank, `${log.join(', ')}; rank ${s.rank}`); await t.run(2); await t.shot('09-final-evaluation');
-    const n = s.stats.shifts; await t.page.reload(); await t.page.waitForFunction('window.__WH'); ok('final result is not awarded twice', (await save(t)).stats.shifts === n); await ui(t, 'cont'); ok('endless mode unlocked', /endless/i.test(await t.page.locator('.catalogue footer').innerText())); return t;
+  /** Bought machines may do the work nobody can do by clicking. */
+  async automation(ok, t0) {
+    const t = t0 || await open({ save: veteran() }), only = async (up, id, what) => { await t.ev(([u, x]) => { __WH.night(5, u); __WH.clearBelt(); __WH.spawn(x); }, [up, id]); const did = new Set(); for (let i = 0; i < 90 && await t.ev(() => __WH.shift.stats.delivered < 1); i++) { const a = await act(t); if (a.what) did.add(a.what); } const d = await t.ev(() => __WH.shift.stats.delivered); ok(`${Object.keys(up)}: ${what[0]}`, d === 1 && what[1].every((w) => !did.has(w)), [...did].join(' ')); };
+    await only({ wrapper: 1 }, 'robot', ['wraps, tapes and ties on its own mat', ['sides', 'ends', 'tape', 'bow']]); await only({ taper: 1 }, 'cactus', ['tapes by itself', ['tape']]); await only({ bow: 1 }, 'basketball', ['ties by itself', ['bow']]);
+    const max = await t.ev(() => __WH.all()); await t.ev((u) => { __WH.night(5, u); }, max); for (let i = 0; i < 40; i++) await act(t); await t.shot('07-automated-workshop'); ok('the fully equipped workshop delivers', await until(t, () => __WH.shift.stats.delivered > 4, 160)); return t;
   },
+  /** One night of the campaign with a real mouse, on the upgrades a careful beginner would own by then, then the shop and on to
+   *  the next night. The five nights run side by side; together they cover New game to the final evaluation. */
+  async campaign(ok, night = 1) {
+    const up = {}, own = { coins: 0, up }, rng = makeRng(82); for (let n = 1; n < night; n++) { const s = playShift({ night: n, upgrades: { ...up }, seed: n * 10 }, 'beginner'); own.coins += s.stats.coins; shop(own, 'smart', n + 1, rng); }
+    const t = await open(night > 1 ? { save: { ...veteran({ completed: false, rank: null }), night, coins: own.coins, up: { ...up } } } : {}); await ui(t, night > 1 ? 'cont' : 'new'); await t.page.waitForSelector('.intro, .catalogue'); if (await t.page.locator('.catalogue').count()) await ui(t, 'go'); await t.page.waitForSelector('.intro'); await ui(t, 'go'); await t.run(0.5); if (night === 1) await t.page.locator('.coach .link').click();
+    ok(`night ${night} starts`, await t.ev((n) => __WH.shift.night === n, night)); for (let now = {}, met = 0; !now.over; now = await act(t)) if (now.met && !met) { met = await t.ev(() => __WH.shift.timeLeft); await t.page.locator('.finish').click(); break; }
+    const r = await t.ev(() => ({ d: __WH.game.result.delivered, q: __WH.game.result.quota, ok: __WH.game.result.success, c: __WH.game.result.coins, geo: __WH.game.stage.renderer.info.memory.geometries, left: __WH.shift?.timeLeft })); ok(`night ${night}: quota met by mouse`, r.ok, `${r.d}/${r.q}, ${r.c} coins, owned ${Object.entries(up).map(([k, v]) => k + v).join(' ') || 'nothing'}`);
+    const pace = Object.entries(log.time).map(([k, v]) => `${k} ${(v / log.n[k]).toFixed(2)}`).join(', '); console.log(`     seconds per action, reach and thought included: ${pace}`);
+    await t.page.waitForSelector('.report', { timeout: 10000 }); if (night === 2) await t.shot('06-shift-summary'); await ui(t, 'next');
+    if (night === 5) { await t.page.waitForSelector('.final'); const s = await save(t); ok('campaign finished', s.completed && !!s.rank, `rank ${s.rank}`); await t.run(2); await t.shot('09-final-evaluation'); const n = s.stats.shifts; await t.page.reload(); await t.page.waitForFunction('window.__WH'); ok('final result is not awarded twice', (await save(t)).stats.shifts === n); await ui(t, 'cont'); ok('endless mode unlocked', /endless/i.test(await t.page.locator('.catalogue footer').innerText())); return t; }
+    await t.page.waitForSelector('.catalogue'); if (night === 2) await t.shot('08-shop'); const c0 = (await save(t)).coins; let bought = 0; for (let tab = 0; tab < 3; tab++) { await ui(t, 'tab', tab); for (let k = 0; k < 12; k++) { const b = t.page.locator('.buy:not(.poor)'); if (!await b.count()) break; await b.first().click(); bought++; } }
+    const s = await save(t); ok('coins buy upgrades', bought > 0 && s.coins < c0, `${bought} bought`); await ui(t, 'go'); await t.page.waitForSelector('.intro'); await ui(t, 'go'); ok(`night ${night + 1} follows`, await t.ev((n) => __WH.shift.night === n, night + 1)); return t;
+  },
+  async night1(ok) { return parts.campaign(ok, 1); }, async night2(ok) { return parts.campaign(ok, 2); }, async night3(ok) { return parts.campaign(ok, 3); }, async night4(ok) { return parts.campaign(ok, 4); }, async night5(ok) { return parts.campaign(ok, 5); },
   /** Every screen at every size: nothing clipped, everything on the bench reachable. */
   async layout(ok, sizes = [[800, 600], [1280, 720], [1366, 768], [1920, 1080], [2560, 1080]]) {
     const t = await open({ save: veteran() }); for (const [width, height] of sizes) {

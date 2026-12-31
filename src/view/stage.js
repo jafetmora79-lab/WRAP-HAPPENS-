@@ -17,7 +17,7 @@ export class Stage {
     this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#1a1210'); this.scene.fog = new THREE.Fog('#2a1a12', 11, 26);
     const pm = new THREE.PMREMGenerator(r); this.env = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
     this.scene.environment = this.env; this.scene.environmentIntensity = LIGHT.env;
-    this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 60);
+    this.camera = new THREE.PerspectiveCamera(45, 1, 0.45, 60);
     this.pos = new THREE.Vector3(...VIEWS.menu.pos); this.look = new THREE.Vector3(...VIEWS.menu.look); this.fov = VIEWS.menu.fov;
     this.view = 'menu'; this.shake = 0; this.t = 0; this.sway = { x: 0, y: 0 }; this.motion = true; this.quality = 'high';
     addEventListener('resize', () => this.resize()); this.resize();

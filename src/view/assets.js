@@ -5,6 +5,7 @@ import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MODELS } from '../config/models.js';
 import { KIT_GRADE } from '../config/palette.js';
 import { grade } from './kit.js';
+import { AUTO, autoRig, Rig, POSES } from './rigs.js';
 
 const loader = new GLTFLoader();
 const ready = new Map();
@@ -38,7 +39,7 @@ export async function loadModel(id) {
   try {
     const gltf = await fetchGltf(`${import.meta.env.BASE_URL}assets/models/${cfg.file}`);
     const { inner, size } = normalise(gltf.scene, cfg);
-    let skinned = false;
+    let skinned = false; const made = AUTO[id] && autoRig(new THREE.Group().add(inner), size, AUTO[id]); if (made) { inner.removeFromParent(); inner.clear(); inner.scale.setScalar(1); inner.position.set(0, 0, 0); inner.add(...made.children); }
     inner.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; skinned ||= m.isSkinnedMesh; m.frustumCulled = !m.isSkinnedMesh; m.material.roughness = Math.max(0.7, m.material.roughness); m.material.metalness = 0; m.material.envMapIntensity = 0.6; } });
     ready.set(id, { root: inner, size, skinned, clips: gltf.animations, cfg });
     listeners.forEach((f) => f(id));
@@ -54,7 +55,8 @@ export function instance(id) {
   const root = m.skinned ? cloneRig(m.root) : m.root.clone(true);
   let mixer = null, walk = null;
   if (m.cfg.walk) { const clip = m.clips.find((c) => c.name === m.cfg.walk); if (clip) { mixer = new THREE.AnimationMixer(root); walk = mixer.clipAction(clip); walk.play(); } }
-  return { root, size: m.size, mixer, walk, attach: m.cfg.attach || {} };
+  const run = mixer && m.clips.find((c) => c.name === 'Running'), rig = m.skinned && POSES[id] ? new Rig(id, root) : null;
+  return { root, size: m.size, mixer, walk, run: run ? mixer.clipAction(run) : null, rig, attach: m.cfg.attach || {} };
 }
 const env = new Map();
 /** House-kit piece, graded for this scene. Resolves to null if missing. */

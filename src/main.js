@@ -54,7 +54,7 @@ class Game {
     this.demoShift = null; this.floor.days = 0; this.workshop.incident(0); this.workshop.unload();
     this.shift = new Shift({ night, upgrades: { ...s.up }, endless, retries: endless ? 0 : s.retries, tutorial: !endless && night === 1 && !s.tutorial });
     this.floor.start(this.shift); this.mode = 'intro'; this.input.enabled = false; this.stage.go('work'); this.ui.stopHud();
-    this.shift.on('ended', (r) => this.ended(r)); this.shift.on('event', (e) => { const [t, sub] = EVENTS[e.id]; this.ui.banner(t, e.gift ? `Everyone wants the same thing: ${GIFTS[e.gift].name}` : sub); }); this.shift.on('quota', () => this.ui.banner('Quota met!', 'Keep wrapping for bonus coins, or finish the shift', 4200)); this.shift.on('hurry', ({ short }) => { this.audio.play('hurry'); this.ui.banner('Thirty seconds!', short > 0 ? `${short} more to go` : ''); }); this.shift.on('delivered', () => { if (this.lesson) this.endLesson(); });
+    this.shift.on('ended', (r) => this.ended(r)); this.shift.on('event', (e) => { const [t, sub] = EVENTS[e.id]; this.ui.banner(t, e.gift ? `Everyone wants the same thing: ${GIFTS[e.gift].name}` : sub); }); this.shift.on('quota', () => this.ui.banner('Quota met!', 'Keep wrapping for bonus coins, or finish the shift', 4200)); this.shift.on('hurry', ({ short }) => { this.audio.play('hurry'); this.ui.banner('Thirty seconds!', short > 0 ? `${short} more to go` : ''); }); this.shift.on('fed', () => this.input.taken()); this.shift.on('slipped', () => { if (this.input.press) this.input.letGo(this.input.press); });
     const fresh = cfg.unlocks.filter((id) => !s.gifts[id]?.seen); this.ui.intro(night, cfg, fresh, (id) => this.giftIcon(id), this.shift.quota, () => this.begin());
   }
   begin() { this.ui.clear(); this.ui.startHud(this.shift); this.mode = 'play'; this.input.enabled = true; this.input.tool = null; if (this.shift.tutorial) this.lesson = new Tutorial(this.shift, this.floor, this.input); }
@@ -84,14 +84,14 @@ class Game {
     const live = this.shift || this.demoShift, play = this.mode === 'play';
     if (play) live.update(dt); else if (this.demoShift) { this.demoShift.update(dt); this.bot.update(dt); if (this.demoShift.over) this.demo(this.mode === 'menu' ? undefined : { ...this.save.up }); }
     const ptr = this.input.update(dt); if (this.mode !== 'paused') this.floor.update(dt, { hover: ptr.hover });
-    const s = this.shift || this.demoShift, first = s.beltLine; this.workshop.update(dt, { beltMoving: s.beltMoving && this.mode !== 'paused', curtain: first.some((g) => g.x > -7.3 && g.x < -6.3), ready: s.stations.some((q) => s.stage(q) === 'done'), progress: this.shift ? 1 - s.timeLeft / s.totalTime : undefined });
+    const s = this.shift || this.demoShift, first = s.beltLine; this.workshop.update(dt, { belt: this.mode !== 'paused' ? s.beltV : 0, curtain: first.some((g) => g.x > -7.3 && g.x < -6.3), ready: s.stations.some((q) => s.stage(q) === 'done'), progress: this.shift ? 1 - s.timeLeft / s.totalTime : undefined });
     if (play) {
       this.audio.setBelt(!!s.beltMoving); this.ui.tick(s, this.save.coins, this.input.hint); if (s.timeLeft < 10 && !s.tutorial) { const n = Math.ceil(s.timeLeft); if (n !== this.tock) { this.tock = n; this.audio.play('tock'); } }
-      if (this.lesson) { const st = this.lesson.step(); if (st) this.ui.coach(st, st.at && this.floor.screen(st.at)); }
+      if (this.lesson?.done) this.endLesson(); else if (this.lesson) { const st = this.lesson.step(); if (st) { st.dt = dt; this.ui.coach(st, st.path?.map((v) => this.floor.screen(v))); } }
     }
     if (this.party > 0) { this.party -= dt; if (Math.random() < dt * 7) this.floor.fx.burst(-2.5 + Math.random() * 5, 1.6, Math.random(), ['#c23a30', '#3f7a4c', '#f1e3c6', '#e0ac3e'], 24, { up: 4, gravity: 3.4, life: 2, size: 0.09 }); }
     this.stage.update(dt, this.input.m);
-    if (this.show) { const q = this.show; q.t += dt; if (q.drag === undefined) q.yaw += dt * q.spin; q.m.mixer?.update(dt); q.m.anim?.({ alert: 0, open: ['jack', 'umbrella'].includes(this.ui.cur) ? 0.5 + 0.5 * Math.sin(q.t * 1.5) : 0, moving: 1, on: 1, spikes: 0, inflate: 0, unwind: 0 }, q.t, dt, { secured: false, speed: 0.5 }); this.snap.draw(q.root, q.canvas, { yaw: q.yaw, tilt: 0.2, fit: q.fit }); }
+    if (this.show) { const q = this.show; q.t += dt; if (q.drag === undefined) q.yaw += dt * q.spin; q.m.mixer?.update(dt); q.m.rig?.update(dt, { anim: 'idle', t: q.t, v: 0, gait: 0, alert: 0, spikes: 0, open: 0, y: 0 }, !!q.m.mixer); q.m.anim?.({ alert: 0, open: ['jack', 'umbrella'].includes(this.ui.cur) ? 0.5 + 0.5 * Math.sin(q.t * 1.5) : 0, moving: 1, on: 1, spikes: 0, inflate: 0, unwind: 0 }, q.t, dt, { secured: false, speed: 0.5 }); this.snap.draw(q.root, q.canvas, { yaw: q.yaw, tilt: 0.2, fit: q.fit }); }
     this.stage.render();
   }
 }

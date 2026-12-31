@@ -8,8 +8,9 @@ import { group, shadows, geo, put, canvasTexture } from './view/kit.js';
 import { onModel } from './view/assets.js';
 import { GIFTS, TOOLS } from './config/gifts.js';
 import { PAPERS } from './config/palette.js';
+import { isCard } from './config/handling.js';
 import { STATIONS, TOOL_X, TOOL_Z, TAPE_HOME, BOW_HOME, BELT, CHUTE } from './config/layout.js';
-import { damp, dist } from './core/util.js';
+import { damp, dist, clamp } from './core/util.js';
 import { S } from './sim/gift.js';
 
 const V = new THREE.Vector3(), CONFETTI = ['#c23a30', '#3f7a4c', '#f1e3c6', '#e0ac3e', '#4b79a8'];
@@ -33,7 +34,7 @@ export class Floor {
     this.stop(); this.shift = shift; this.quiet = quiet; this.off = shift.on('*', (t, d) => this.event(t, d));
     this.machines.sync(shift.up); this.showTools(shift); for (const g of shift.gifts) this.add(g); this.setHand(null);
   }
-  stop() { this.off?.(); for (const v of this.views.values()) v.dispose(); this.views.clear(); this.flights.forEach((f) => f.pkg.removeFromParent()); this.flights = []; for (const b of this.bubbles.values()) b.removeFromParent(); this.bubbles.clear(); for (const s of this.stations) { s.release().removeFromParent(); s.hold = { side: null, t: 0, tape: 0 }; } }
+  stop() { this.off?.(); for (const v of this.views.values()) v.dispose(); this.views.clear(); this.flights.forEach((f) => f.pkg.removeFromParent()); this.flights = []; for (const b of this.bubbles.values()) b.removeFromParent(); this.bubbles.clear(); for (const s of this.stations) { s.release()?.removeFromParent(); s.reset(); } this.tapeHead = null; }
   showTools(shift) { for (const [id, t] of Object.entries(this.tools)) t.bin.visible = TOOLS[id].night <= shift.night; }
   add(g) { const v = new GiftView(this.root, g); this.views.set(g.uid, v); return v; }
   view(g) { return this.views.get(g.uid); }
@@ -52,41 +53,56 @@ export class Floor {
 
   event(type, d) {
     const g = d.gift, v = g && this.view(g), sh = this.shift, st = d.station, top = () => (st !== undefined ? this.stationTop(st) : this.above(g)), scraps = (i, n, o) => { const p = STATIONS[i], c = PAPERS[sh.stations[i]?.pattern ?? 0]; this.fx.burst(p.x, 0.6, p.z, [c.base, c.ink, '#efe3c8'], n, { spread: 0.8, ...o }); };
+    const card = (i, n) => { const p = STATIONS[i]; this.fx.burst(p.x, 0.55, p.z, ['#bd8a54', '#d9ab74', '#8c6238'], n, { spread: 0.9, up: 3.4, size: 0.11 }); }, sv = st !== undefined ? this.stations[st] : null, shake = (k) => (this.stage.shake = Math.max(this.stage.shake, k));
     switch (type) {
       case 'spawn': this.add(g); this.ui?.ticket(g); break;
       case 'arrive': this.sound('bell'); this.workshop.bellSwing = 1; break;
-      case 'land': if (d.first) { this.sound(g.id === 'cat' ? 'hiss' : g.def.audio); this.fx.burst(g.x, 0.1, g.z, ['#d9c3a0', '#b59770'], 6, { speed: 1.4, up: 0.8, size: 0.05 }); } else this.sound(g.id === 'basketball' ? 'bounce' : g.id === 'frog' ? 'ribbit' : 'drop'); break;
+      case 'land': if (d.first) this.sound(g.id === 'cat' ? 'hiss' : g.def.audio); else this.sound(g.id === 'frog' ? 'ribbit' : 'thud'); break;
+      case 'bounce': this.sound('bounce', d.force); break;
+      case 'knock': if (d.force > 0.5) this.sound(d.a?.id === 'basketball' || d.b?.id === 'basketball' ? 'bounce' : 'thud', d.force); break;
+      case 'nudge': this.sound('bounce'); break;
+      case 'swat': this.sound('whoosh'); this.sound('bounce'); break;
+      case 'toolKnocked': { const o = this.tools[d.tool]; if (o) { o.fall = 1; o.dir = Math.sign(o.bin.position.x - g.x) || 1; } this.sound('thud'); this.sound('tick'); break; }
       case 'hop': if (g.id === 'teeth') this.sound('chatter'); break;
       case 'bonk': case 'unwind': this.sound('tick'); if (type === 'unwind') { v?.react(0.5); this.float(this.above(g), ['', 'Winding down', 'Nearly', 'Click!'][d.n] || ''); } break;
-      case 'warn': this.sound(d.kind === 'expand' ? 'warn' : { snip: 'snip', bite: 'chatter', scratch: 'hiss' }[d.kind] || 'warn'); break;
-      case 'attack': this.sound({ snip: 'snip', bite: 'chatter', scratch: 'hiss', blow: 'whoosh' }[d.kind]); v?.react(1); break;
-      case 'startle': this.sound('squeak'); this.float(this.above(g), 'Eek!'); break;
-      case 'expand': this.sound(g.def.audio); if (v) v.squash = 0.9; if (g.id === 'umbrella') this.stage.shake = Math.max(this.stage.shake, 0.25); break;
+      case 'warn': this.sound(d.kind === 'expand' ? 'warn' : { snip: 'snip', bite: 'chatter', scratch: 'hiss', untie: 'chitter' }[d.kind] || 'warn'); break;
+      case 'attack': this.sound({ snip: 'snip', bite: 'chatter', scratch: 'scratch', blow: 'whoosh' }[d.kind]); break;
+      case 'startle': this.sound(g.def.audio); if (g.id === 'hedgehog') this.float(this.above(g), 'Eek!'); break;
+      case 'expand': this.sound(g.def.audio); if (g.id === 'umbrella') shake(0.25); break;
       case 'shrink': this.sound(d.pressed ? 'secure' : 'puff'); if (d.pressed) v?.react(0.4); break;
-      case 'hiss': this.sound('hiss'); break;
-      case 'lunge': if (v && g.state === S.ACTIVE && !this.busy) { v.lunge = 1; this.sound('hiss'); this.stage.shake = 0.7; } break;
-      case 'grab': this.sound('grab'); break; case 'drop': this.sound('drop'); break;
-      case 'neutralizing': v?.apply(d.tool); this.sound(['fish', 'bread', 'cookie'].includes(d.tool) ? 'munch' : 'tool'); break;
-      case 'secured': this.sound('secure'); if (g.def.family === 'creature') this.sound('purr'); if (v) v.squash = 1; this.fx.burst(g.x, 0.7, g.z, ['#ffe9b0', '#f1e3c6', '#e0ac3e'], 10, { size: 0.045, gravity: 3 }); this.float(this.above(g), { switch: 'Off', latch: 'Latched', strap: 'Strapped', pad: 'Padded', band: 'Snapped shut', shield: 'Covered' }[g.method] || 'Bribed', 'good'); break;
-      case 'partly': this.float(this.above(g), 'One more'); break;
+      case 'grab': this.sound('grab'); if (g.h.wrap === 'crate') { const free = this.stations.find((q) => sh.stations[q.i] && !sh.stations[q.i].gift); if (free) { free.begin(g, { pattern: 0 }); free.preview = g; } } break;
+      case 'drop': this.sound('drop'); break;
+      case 'ouch': this.sound('prick'); this.sound('ow'); shake(0.22); this.pricked = 0.5; this.fx.burst(this.ptr.x, this.ptr.y + 0.2, this.ptr.z, ['#ff5a3a', '#fff0d0'], 7, { size: 0.05, up: 2, speed: 1.6 }); this.float(this.above(g), d.kind === 'pinch' ? 'Pinched!' : 'Ouch! Hold the pot', 'bad'); break;
+      case 'squirm': this.sound(g.def.audio); this.float(this.above(g), 'It is getting loose!', 'bad'); break;
+      case 'slipped': this.sound(g.def.audio); this.sound('whoosh'); this.float(this.above(g), 'Wriggled free!', 'bad'); break;
+      case 'neutralizing': v?.apply(d.tool, d.region); this.sound(['fish', 'bread', 'cookie'].includes(d.tool) ? 'munch' : 'tool'); break;
+      case 'secured': this.sound('secure'); if (g.def.family === 'creature') this.sound('purr'); this.fx.burst(g.x, 0.7, g.z, ['#ffe9b0', '#f1e3c6', '#e0ac3e'], 10, { size: 0.045, gravity: 3 }); this.float(this.above(g), { switch: 'Off', latch: 'Latched', strap: 'Strapped', pad: 'Padded', band: 'Snapped shut', shield: 'Covered' }[g.method] || 'Bribed', 'good'); break;
+      case 'partly': this.sound('secure'); this.float(this.above(g), d.left > 1 ? `${d.left} more` : 'One more'); break;
       case 'wrongTool': this.sound('wrong'); this.suggest(g); this.float(this.above(g), WRONG[g.id] || 'Not that one', 'bad'); break;
       case 'badTiming': this.sound('boing'); v?.react(1); this.float(this.above(g), { pufferfish: 'Too big!', umbrella: 'Close it first', hedgehog: 'Too spiky!' }[g.id] || 'Not now', 'bad'); break;
       case 'crack': this.sound('crack'); this.fx.burst(g.x, 0.6, g.z, ['#dff4fc', '#a9dcee'], 14, { size: 0.08 }); if (!d.left) this.float(this.above(g), 'Thawed'); break;
       case 'wokeUp': v?.clearAcc(); this.sound(g.def.audio); this.float(this.above(g), 'Finished the snack', 'bad'); break;
-      case 'placed': this.sound('place'); this.sound('rustle'); this.stations[st].begin(v.size, sh.stations[st].pattern); break;
-      case 'fold': this.sound('fold', { L: 0, R: 1, F: 2, B: 3 }[d.side]); break;
+      case 'placing': sv.begin(g, sh.stations[st]); break;
+      case 'placed': this.sound(g.h.wrap === 'crate' ? 'card' : 'rustle'); this.sound('place'); break;
+      case 'fold': this.sound(isCard(d.side) ? 'cardShut' : 'fold', d.side.charCodeAt(d.side.length - 1) % 4); break;
+      case 'contained': this.sound('secure'); this.sound('rustle'); this.float(top(), 'Boxed!', 'good'); break;
+      case 'boxShake': sv.shake = 1; this.sound('scratch'); this.sound(g.def.audio); break;
+      case 'boxTear': sv.shake = 1; this.sound('cardTear'); card(st, 10); shake(0.25); this.float(top(), { cat: 'The box is losing', frog: 'It is going to jump!', hedgehog: 'Spikes!' }[g.id] || 'It wants out!', 'bad'); break;
+      case 'breakout': this.sound('cardTear'); this.sound('burst'); this.sound(g.def.audio); card(st, 34); shake(0.7); this.float(top(), { cat: 'The cat has resigned', hedgehog: 'Straight through the box' }[g.id] || 'It got out!', 'bad'); this.incident(); break;
+      case 'punctured': this.sound('prick'); this.sound('tear'); scraps(st, 14); shake(0.3); this.float(top(), g.id === 'crab' ? 'Claws through the paper!' : 'Spikes through the paper!', 'bad'); break;
+      case 'patched': this.sound('tape'); this.float(top(), 'Patched', 'good'); break;
       case 'machine': this.sound('machine'); break;
-      case 'tapeStart': this.sound('tape'); break; case 'taped': this.sound('cut'); if (d.left > 0) this.float(top(), 'Giant: one more strip'); break;
+      case 'tapeStart': this.sound('tape'); break; case 'taped': this.sound('cut'); sv.hold.tape = 0; if (d.left > 0) this.float(top(), 'Giant: one more strip'); break;
       case 'noTape': this.sound('deny'); this.float(top(), d.holder.id === 'goose' ? 'The goose has the tape' : 'The tape is stuck to the magnet', 'bad'); this.view(d.holder)?.react(1); break;
       case 'bowStart': this.sound('ribbon'); break; case 'decorated': this.sound('bow'); scraps(st, 10, { size: 0.05 }); break;
       case 'paperHeld': this.sound('held'); this.float(top(), 'Reinforced!', 'good'); scraps(st, 4); break;
-      case 'paperTorn': this.sound('tear'); scraps(st, 20); this.stage.shake = Math.max(this.stage.shake, 0.4); this.float(top(), { snip: 'Snipped!', bite: 'Bitten!', scratch: 'Scratched!', blow: 'Blown open!' }[d.cause] || 'Torn!', 'bad'); break;
-      case 'burst': this.sound('burst'); this.sound(g.def.audio); scraps(st, 30, { up: 4 }); this.stage.shake = 0.8; this.float(top(), 'It was not secured!', 'bad'); this.incident(); break;
-      case 'hopOff': this.sound(g.def.audio); this.float(this.above(g), 'Calm it down first', 'bad'); break;
+      case 'paperTorn': this.sound('tear'); scraps(st, 20); shake(0.4); this.float(top(), { snip: 'Snipped!', bite: 'Bitten!', scratch: 'Scratched!', blow: 'Blown open!', stretch: 'It swelled up!' }[d.cause] || 'Torn!', 'bad'); break;
+      case 'burst': this.sound('tear'); this.sound(g.def.audio); scraps(st, 26, { up: 4 }); shake(0.5); this.float(top(), 'It was not secured!', 'bad'); this.incident(); break;
+      case 'hopOff': this.sound(g.def.audio); this.float(this.above(g), g.id === 'basketball' ? 'It rolled off' : 'Settle it down first', 'bad'); break;
       case 'leftDesk': this.sound('boing'); this.float(this.above(g), 'Gone! Back to the belt', 'bad'); this.incident(); break;
       case 'tapeTaken': this.sound(g.id === 'goose' ? 'honk' : 'hum'); this.float(this.above(g), g.id === 'goose' ? 'HONK.' : 'Clang!', 'bad'); break;
       case 'tapeBack': case 'snatch': this.sound('grab'); break; case 'shoo': this.sound('chitter'); v?.react(1); this.float(this.above(g), 'Shoo!'); break;
-      case 'reopened': this.sound('tear'); this.sound('chitter'); scraps(st, 24); this.float(top(), 'Reopened, for quality', 'bad'); break;
+      case 'reopened': this.sound('ribbon'); this.sound('chitter'); scraps(st, 8); this.float(top(), d.what === 'bow' ? 'It took the bow!' : 'It is undoing the tape!', 'bad'); break;
       case 'jam': this.sound('chitter'); this.float({ x: CHUTE.x, y: 0.7, z: CHUTE.z }, 'Raccoon in the chute!', 'bad'); break; case 'jammed': this.sound('deny'); break;
       case 'delivered': this.deliver(d); break;
       case 'insured': this.float({ x: 0, y: 1.6, z: 0 }, 'Combo insured', 'good'); this.sound('held'); break; case 'comboLost': this.sound('comboLost'); break;
@@ -100,7 +116,7 @@ export class Floor {
   incident() { if (this.quiet) return; this.days = 0; this.workshop.incident(0); }
   deliver(d) {
     const v = this.view(d.gift); v?.dispose(); this.views.delete(d.gift.uid); this.sound('swoosh'); this.workshop.leverPull = 1; const pos = this.stationTop(d.station);
-    this.flights.push(new Flight(this.root, this.stations[d.station].release(), () => { this.workshop.load(d.pattern); }));
+    const box = this.stations[d.station].release(); if (box) this.flights.push(new Flight(this.root, box, 1, () => { this.workshop.load(d.pattern); }));
     this.float(pos, `+${d.coins}`, d.perfect ? 'coin perfect' : 'coin'); this.sound('coin', Math.min(8, d.combo)); if (d.perfect) { this.sound('perfect'); }
     if (d.express) this.float({ ...pos, y: pos.y + 0.5 }, 'Express!', 'good'); if (d.rose) this.sound('combo', d.combo > 9 ? 3 : 1);
     this.fx.burst(pos.x, pos.y, pos.z, ['#e8b53a', '#ffd76a'], d.perfect ? 16 : 8, { size: 0.07, up: 3.4 }); if (!this.quiet) this.workshop.incident(++this.days);
@@ -122,21 +138,26 @@ export class Floor {
     const sh = this.shift, cam = this.stage.camera.position; if (!sh) return;
     for (const [uid, v] of this.views) {
       const g = v.g; if (g.state === S.DISPATCHED || !sh.gifts.includes(g)) { v.dispose(); this.views.delete(uid); this.bubbles.get(uid)?.removeFromParent(); this.bubbles.delete(uid); continue; }
-      const sv = g.station && this.stations[g.station.i], covered = sv?.wrapped && g.station.gift === g;
-      v.update(dt, g.station && !g.tween ? sv.squeeze(v.size) : null, cam); v.root.visible = v.root.visible && !covered;
-      if (v.treat) v.treat.visible = !(g.station && sv.cover > 0.1);
-      this.bubble(g, !this.quiet && !g.secured && (g.state === S.ACTIVE || g.state === S.ON_STATION) && !v.lunge && (hover === g || this.known(g.id) < 2 || g.thaw > 0));
+      const sv = g.station && this.stations[g.station.i], on = sv?.parcel && g.station.gift === g;
+      v.update(dt, on && !g.tween ? sv.fit(v.size) : null); if (on && !g.tween) { v.root.position.x += sv.pkg.position.x; v.root.position.y += sv.pkg.position.y; v.root.rotation.y += sv.pkg.rotation.y; } v.root.visible = v.root.visible && !(on && (sv.wrapped || (g.contained && sv.lid > 0.98)));
+      if (v.treat) v.treat.visible = !on && g.anim !== 'struggle' && g.state !== S.HELD;
+      this.bubble(g, !this.quiet && !g.secured && (g.state === S.ACTIVE || g.state === S.ON_STATION) && (hover === g || this.known(g.id) < 2 || g.thaw > 0));
     }
     for (const [uid, b] of this.bubbles) if (!this.views.has(uid)) { b.removeFromParent(); this.bubbles.delete(uid); }
-    for (const sv of this.stations) { const st = sh.stations[sv.i]; sv.root.visible = !!st; if (st) sv.update(dt, st, sh.stage(st), aid && !this.quiet ? 0.95 : 0, sh.level('wrapper') && sv.i === 0); }
+    for (const sv of this.stations) {
+      const st = sh.stations[sv.i]; sv.root.visible = !!st; if (!st) continue;
+      if (sv.preview) { const g = sv.preview; if (st.gift === g || g.state !== S.HELD) { if (st.gift !== g) sv.release()?.removeFromParent(); sv.preview = null; } else { sv.open = 1; for (const id of Object.keys(st.gift ? {} : sv.parcel.panels)) if (isCard(id)) sv.parcel.panels[id].shape(0); else sv.parcel.panels[id].root.visible = false; sv.parcel.base.visible = false; continue; } }
+      sv.update(dt, st, sh.stage(st), sh.open(st), { hint: aid && !this.quiet ? 1 : 0 });
+    }
     this.flights = this.flights.filter((f) => !f.update(dt));
     this.machines.update(dt, sh); this.fx.update(dt);
     // tools, some of which are currently in love with a magnet
     const mag = sh.gifts.find((g) => g.id === 'magnet' && g.state === S.ACTIVE && !g.thaw && g.b.t > 0 && !g.tween);
     for (const t of Object.values(this.tools)) {
-      t.pulse = Math.max(0, t.pulse - dt * 0.8); const up = hover === t || this.handId === t.id ? 1 : 0; t.lift = damp(t.lift, up, 14, dt); const metal = mag && ['strap', 'shield', 'band'].includes(t.id) ? mag.pose.alert : 0;
+      t.pulse = Math.max(0, t.pulse - dt * 0.8); t.fall = Math.max(0, (t.fall || 0) - dt * 0.42); const up = hover === t || this.handId === t.id ? 1 : 0; t.lift = damp(t.lift, up, 14, dt); const metal = mag && ['strap', 'shield', 'band'].includes(t.id) ? mag.pose.alert : 0;
       const dx = metal ? (mag.x - t.bin.position.x) : 0, dz = metal ? (mag.z - t.bin.position.z) : 0, d = Math.hypot(dx, dz) || 1, pull = metal * Math.min(0.32, d * 0.3);
       t.model.position.x = damp(t.model.position.x, (dx / d) * pull + (metal ? Math.sin(performance.now() / 30) * 0.012 : 0), 8, dt); t.model.position.z = damp(t.model.position.z, (dz / d) * pull, 8, dt); t.model.position.y = 0.06 + t.lift * 0.12 + Math.abs(Math.sin(t.pulse * 14)) * 0.22 * t.pulse; t.model.rotation.y = t.lift * 0.35 + Math.sin(t.pulse * 26) * 0.4 * t.pulse; t.model.scale.setScalar((this.handId === t.id ? 0.55 : 1) * (1 + t.lift * 0.1)); t.model.visible = true;
+      if (t.fall > 0) { const k = 1 - t.fall, out = Math.min(1, k * 4), home = clamp((k - 0.78) / 0.22, 0, 1), e = out * (1 - home); t.model.position.x += t.dir * 0.5 * e; t.model.position.z += 0.22 * e; t.model.position.y += Math.abs(Math.sin(k * 26)) * 0.22 * Math.max(0, 1 - k * 2.4) + Math.sin(home * Math.PI) * 0.3; t.model.rotation.z = -t.dir * 1.5 * e; } else t.model.rotation.z = 0;
     }
     this.bowBin.scale.setScalar(damp(this.bowBin.scale.x, hover === 'bow' ? 1.08 : 1, 14, dt));
     this.tapeMotion(dt, sh);
@@ -144,8 +165,9 @@ export class Floor {
   }
   tapeMotion(dt, sh) {
     const r = this.roll, h = sh.tape.holder; let x = TAPE_HOME.x, y = 0.14, z = TAPE_HOME.z - 0.1, k = 9, spin = 0;
-    if (h) { const v = this.view(h); if (v) { v.mouth(V); x = V.x; y = V.y - 0.18; z = V.z; k = 22; } }
-    else { const st = sh.stations.find((s) => sh.stage(s) === 'tape' && !(s.autoTape && s.taping) && !((sh.level('wrapper') && s.i === 0) || sh.level('taper'))); if (st) { const sv = this.stations[st.i], p = st.taping ? st.tapeT : sv.hold.tape, d = sv.dim; x = STATIONS[st.i].x - d.w * 0.44 + d.w * 0.88 * p; y = d.h + 0.12; z = STATIONS[st.i].z + (st.tapes ? d.d * 0.22 : 0); k = st.taping || p > 0 ? 40 : 8; spin = st.taping || p ? 1 : 0; if (!spin) y += 0.12 + Math.sin(performance.now() / 240) * 0.03; } }
+    if (h) { const v = this.view(h); if (v) { v.mouth(V); x = V.x; y = V.y - 0.2; z = V.z; k = 26; } }
+    else if (this.tapeHead) { ({ x, y, z } = this.tapeHead); y -= 0.12; k = 34; spin = this.stations.some((s) => s.hold.tape > 0.03) ? 1 : 0; }
+    else { const st = sh.stations.find((s) => s.taping && !s.autoTape), p = st && this.stations[st.i].seam(st.tapes, this.stations[st.i].hold.from ? 1 - st.tapeT : st.tapeT, V); if (p) { x = p.x; y = p.y; z = p.z; k = 40; spin = 1; } }
     r.position.set(damp(r.position.x, x, k, dt), damp(r.position.y, y, k, dt), damp(r.position.z, z, k, dt)); r.rotation.z -= spin * dt * 14;
   }
   /** Soft ring under whatever the pointer would act on. */

@@ -5,13 +5,14 @@ import { GIFTS, GIFT_IDS } from '../config/gifts.js';
 import { MODIFIERS, compatible, modAllowed } from '../config/modifiers.js';
 import { ECONOMY, TIMING, comboMultiplier } from '../config/economy.js';
 import { NIGHTS, ENDLESS } from '../config/nights.js';
-import { BELT, SLOTS, BASE_SLOTS, HOLDING_SLOTS, STATIONS } from '../config/layout.js';
+import { BELT, SLOTS, BASE_SLOTS, HOLDING_SLOTS, STATIONS, ROAM } from '../config/layout.js';
+import { PROFILES, OPPOSITE, flapsOf, isCard } from '../config/handling.js';
+import { Table, contact } from './physics.js';
 import { KIDS, ORDERS } from '../config/orders.js';
 import { Gift, S } from './gift.js';
-import { CONTROLLERS, faceStep } from './behaviors.js';
+import { CONTROLLERS, faceStep, flee } from './behaviors.js';
 
-export const FLAPS = ['L', 'R', 'F', 'B'];
-const PAIR = { L: 'R', R: 'L', F: 'B', B: 'F' };
+const STILL = { x: 0, z: 0 }, HOLD_Y = 0.5;
 
 export class Shift extends Emitter {
   constructor({ night = 1, upgrades = {}, seed = Date.now(), tutorial = false, endless = false, retries = 0 } = {}) {
@@ -29,7 +30,9 @@ export class Shift extends Emitter {
     this.quota = Math.ceil(this.cfg.quota * Math.max(0.7, 1 - 0.08 * retries));
     this.gifts = [];
     this.stations = STATIONS.slice(0, 1 + this.level('station')).map((_, i) => this.freshStation(i));
-    this.tape = { holder: null };
+    this.tape = { holder: null, held: false };     // held: the player has it in hand
+    this.offer = null;                              // {tool, x, z}: food being waved about
+    this.table = new Table(upgrades, (type, d) => this.emit(type, d));
     this.cursor = { x: 0, z: 3, speed: 0 };
     this.combo = 0; this.comboT = 0;
     this.insurance = this.level('insurance');
@@ -45,48 +48,81 @@ export class Shift extends Emitter {
   }
   level(id) { return this.up[id] || 0; }
   shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = this.rng.int(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-  freshStation(i) {
-    return { i, gift: null, flaps: { L: { t: 0, on: false }, R: { t: 0, on: false }, F: { t: 0, on: false }, B: { t: 0, on: false } }, tapes: 0, tapeT: 0, taping: false, bowT: 0, bowing: false, bowed: false, hp: 0, block: 0, auto: 0, time: 0, pattern: 0, wait: 0 };
+  freshStation(i, g = null) {
+    const wrap = g ? g.h.wrap : 'box', flaps = Object.fromEntries((g ? flapsOf(wrap) : []).map((s) => [s, { t: 0, on: false }]));
+    return { i, gift: g, wrap, flaps, torn: {}, rage: 0, wind: 0, carried: false, tapes: 0, tapeT: 0, taping: false, autoTape: false, queueTape: false, bowT: 0, bowing: false, bowed: false, hp: 0, block: 0, auto: 0, time: 0, pattern: 0, wait: 0 };
   }
 
   // ------------------------------------------------------------------ queries
+  /** empty, then the profile's own stages (lid, sides, ends, gather, roll, twist, neck, strips), then tape, bow, done. */
   stage(st) {
-    if (!st.gift) return 'empty';
-    if (!st.flaps.L.on || !st.flaps.R.on) return 'sides';
-    if (!st.flaps.F.on || !st.flaps.B.on) return 'ends';
-    if (st.tapes < st.gift.tapeNeeded) return 'tape';
-    if (!st.bowed) return 'bow';
-    return 'done';
+    const g = st.gift; if (!g) return 'empty';
+    for (const [name, ids] of PROFILES[st.wrap].stages) if (name === 'lid' ? !g.contained : ids.some((s) => !st.flaps[s].on)) return name;
+    if (st.tapes < g.tapeNeeded) return 'tape';
+    return st.bowed ? 'done' : 'bow';
   }
+  /** The flaps that can be folded right now. */
+  open(st) { const n = this.stage(st), row = PROFILES[st.wrap].stages.find((q) => q[0] === n); return st.gift && row ? row[1].filter((s) => !st.flaps[s].on) : []; }
   slotPos(g) { return SLOTS[g.slot] ?? SLOTS[0]; }
   get benchCap() { return Math.min(BASE_SLOTS + HOLDING_SLOTS, this.cfg.bench + this.level('holding')); }
   get benchCount() { return this.gifts.filter((g) => g.onBench).length; }
   freeStation() { return this.stations.find((s) => !s.gift); }
-  crowded(x, z, self) { return this.gifts.some((o) => o !== self && o.onBench && Math.hypot(o.x - x, o.z - z) < 0.75) || this.stations.some((s) => s.gift && Math.hypot(STATIONS[s.i].x - x, STATIONS[s.i].z - z) < 0.9); }
-  touching(g, r) { return this.gifts.find((o) => o !== g && o.onBench && !o.tween && dist(o, g) < r); }
+  get bodies() { return this.gifts.filter((g) => g.body || (g.kin && g.tween)); }
+  /** Occupied stations are obstacles too, a little wider than the parcel. */
+  get solids() { return this.stations.filter((s) => s.gift && !s.carried).map((s) => { const p = STATIONS[s.i], f = s.gift.h.fit, k = s.gift.scale; return { name: 'station', owner: s.gift, gentle: true, x: p.x, z: p.z, hx: f[0] * k + 0.12, hz: f[2] * k + 0.1, top: 1.3, c: 1, s: 0 }; }); }
+  /** Would this present be touching something if it stood at (x, z)? */
+  blocked(g, x, z) {
+    const r = g.r * 0.9, at = { x, z };
+    if (!this.table.spaces.some((a) => x >= a.x0 + r && x <= a.x1 - r && z >= a.z0 + r && z <= a.z1 - r)) return true;
+    return this.table.solids.some((f) => f.owner !== g && contact(at, f, r)) || this.gifts.some((o) => o !== g && o.body && Math.hypot(o.x - x, o.z - z) < o.r + r && Math.hypot(o.x - x, o.z - z) < dist(o, g));
+  }
+  /** Is the straight walk there free? */
+  clear(g, x, z) { const d = Math.hypot(x - g.x, z - g.z), n = Math.ceil(d / 0.14); for (let i = 1; i < n; i++) if (this.blocked(g, g.x + ((x - g.x) * i) / n, g.z + ((z - g.z) * i) / n)) return false; return true; }
+  /** First corner of the shortest way round everything (flood fill from the goal over a coarse grid), or null. */
+  route(g, x, z) {
+    const C = 0.16, NX = 58, NZ = 18, X0 = -5.6, Z0 = -0.9, id = (px, pz) => Math.round((px - X0) / C) + Math.round((pz - Z0) / C) * NX, at = (i) => ({ x: X0 + (i % NX) * C, z: Z0 + Math.floor(i / NX) * C }), from = id(g.x, g.z), free = new Int8Array(NX * NZ), seen = new Int16Array(NX * NZ).fill(-1), q = [id(x, z)]; seen[q[0]] = q[0];
+    const open = (i) => { if (!free[i]) { const p = at(i); free[i] = i === from || !this.blocked(g, p.x, p.z) ? 1 : 2; } return free[i] === 1; };
+    for (let h = 0; h < q.length && seen[from] < 0; h++) { const i = q[h], cx = i % NX, cz = Math.floor(i / NX); for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const a = cx + dx, b = cz + dz, n = a + b * NX; if (a < 0 || b < 0 || a >= NX || b >= NZ || seen[n] >= 0 || !open(n)) continue; if (dx && dz && !(open(cx + b * NX) && open(a + cz * NX))) continue; seen[n] = i; q.push(n); } }
+    if (seen[from] < 0) return null; let i = from, best = at(seen[from]); for (let n = 0; n < 40 && seen[i] !== i; n++) { i = seen[i]; const p = at(i); if (n > 1 && !this.clear(g, p.x, p.z)) break; best = p; } return best;
+  }
+  /** Somewhere free to go, between near and far away. */
+  landing(g, near, far) { for (let i = 0; i < 14; i++) { const a = this.rng.range(0, Math.PI * 2), d = this.rng.range(near, far), x = g.x + Math.sin(a) * d, z = g.z + Math.cos(a) * d; if (x > ROAM.x0 && x < ROAM.x1 && !this.blocked(g, x, z)) return { x, z }; } return null; }
+  farFrom(g, c) { let best = null, s = -1; for (let i = 0; i < 10; i++) { const p = this.landing(g, 0.7, 2.8), d = p ? dist(p, c) + this.rng() * 0.6 : -1; if (d > s) { s = d; best = p; } } return best; }
+  /** The nearest place to stand right next to a station. */
+  beside(st, g) {
+    const p = STATIONS[st.i], f = st.gift.h.fit, k = st.gift.scale, x = f[0] * k + 0.24 + g.r, z = f[2] * k + 0.24 + g.r, all = [[-x, 0.1], [x, 0.1], [0.2, -z], [-0.2, z]].map(([a, b]) => ({ x: p.x + a, z: clamp(p.z + b, -0.85 + g.r, 1.58 - g.r) }));
+    return (all.filter((q) => dist(q, g) < 0.3 || !this.blocked(g, q.x, q.z)).sort((a, b) => dist(a, g) - dist(b, g))[0]) || all[0];
+  }
+  /** How hard a fan at g blows on (x, z): falls off with distance and stops behind obstacles. */
+  wind(g, x, z, fx, fz, skip) {
+    const dx = x - g.x, dz = z - g.z, d = Math.hypot(dx, dz), along = dx * fx + dz * fz; if (d > 3.2 || d < 0.01 || along / d < 0.8) return 0;
+    const hides = (o, r) => { const t = (o.x - g.x) * fx + (o.z - g.z) * fz; return t > 0.2 && t < along - 0.3 && Math.abs((o.x - g.x) * fz - (o.z - g.z) * fx) < r * 0.8; };
+    const cover = this.gifts.some((o) => o !== g && o.body && !(o.x === x && o.z === z) && hides(o, o.r)) || this.stations.some((s) => s !== skip && s.gift && hides(STATIONS[s.i], 0.6));
+    return (1 - d / 3.2) * (cover ? 0.1 : 1);
+  }
   /** A station whose paper can still be got at. */
   exposedStation(by) {
     if (this.tutorial) return null;
-    const open = this.stations.filter((s) => s.gift && s.gift !== by && s.gift.secured && ['sides', 'ends'].includes(this.stage(s)) && s.block <= 0);
-    return open.find((s) => s.flaps.L.on || s.flaps.R.on) || open[0] || null;
+    const open = this.stations.filter((s) => s.gift && s.gift !== by && (s.gift.secured || s.gift.h.regions) && s.block <= 0 && this.open(s).length && this.stage(s) !== 'lid');
+    return open.find((s) => Object.keys(s.flaps).some((k) => !isCard(k) && s.flaps[k].on)) || open[0] || null;
   }
   foldTime() { return TIMING.fold * (1 - 0.11 * this.level('nimble')); }
 
   // ------------------------------------------------------------------ player actions
-  useTool(tool, g) {
-    const onStation = g.state === S.ON_STATION && !g.secured;
+  useTool(tool, g, region) {
+    const onStation = (g.state === S.ON_STATION || g.state === S.FOLDING) && !g.secured && !g.tween;
     if (!(g.state === S.ACTIVE || onStation)) return 'no';
     if (g.thaw) return 'frozen';
     const c = CONTROLLERS[g.def.behavior];
     if (g.method !== tool) { g.mistakes++; this.emit('wrongTool', { gift: g, tool }); return 'wrong'; }
     if (c.canApply && !c.canApply(g)) { this.emit('badTiming', { gift: g, tool }); return 'timing'; }
+    if (g.h.regions) { region ??= g.bare[0]; if (!g.bare.includes(region)) return 'covered'; g.b.region = region; }
     if (this.tape.holder === g) this.returnTape();
     const quick = tool === 'pad' || tool === 'band' || tool === 'shield' ? 0 : this.level('restraints') * 0.25;
-    g.tween = null; g.y = 0;
-    if (g.station) { g.x = STATIONS[g.station.i].x; g.z = STATIONS[g.station.i].z; }
-    g.to(S.NEUTRALIZING);
-    g.b.tool = tool; g.b.warn = 0; g.b.dur = TIMING.neutralize * (g.usesNeeded > 1 ? 0.6 : 1) * (1 - quick);
-    this.emit('neutralizing', { gift: g, tool, dur: g.b.dur });
+    g.want = null; g.vx = g.vz = 0;
+    g.to(S.NEUTRALIZING); g.anim = ['fish', 'bread', 'cookie'].includes(tool) ? 'eat' : 'held';
+    g.b.tool = tool; g.b.warn = 0; g.pose.alert = 0; g.b.dur = TIMING.neutralize * (g.h.regions ? 0.3 : g.usesNeeded > 1 ? 0.6 : 1) * (1 - quick);
+    this.emit('neutralizing', { gift: g, tool, dur: g.b.dur, region });
     return 'ok';
   }
   tap(g) {
@@ -94,68 +130,84 @@ export class Shift extends Emitter {
       g.thaw--; this.emit('crack', { gift: g, left: g.thaw });
       return true;
     }
-    if (g.state !== S.ACTIVE && !(g.state === S.ON_STATION && !g.secured)) return false;
+    if (g.state !== S.ACTIVE && !((g.state === S.ON_STATION || g.state === S.FOLDING) && !g.secured)) return false;
     return CONTROLLERS[g.def.behavior].tap?.(g, this) || false;
   }
   secure(g) {
     if (g.secured) return;
-    g.secured = true; g.tween = null; g.y = 0;
+    g.secured = true; g.want = null; g.hitN = null;
     CONTROLLERS[g.def.behavior].secured?.(g, this);
-    g.pose.moving = 0; g.pose.alert = 0; g.pose.spikes = 0;
-    if (g.station) { g.to(S.ON_STATION); }
-    else { g.to(S.SECURED); this.settle(g); }
+    g.pose.moving = 0; g.pose.alert = 0; g.pose.spikes = 0; g.drag = 9; g.bounce = 0; if (g.anim !== 'calm') g.anim = 'held';
+    if (g.station) g.to(S.ON_STATION); else g.to(S.SECURED);
     this.emit('secured', { gift: g });
   }
-  /** Loose or secured presents glide back to their own resting place, so nothing ends up out of reach. */
-  settle(g) { const p = this.slotPos(g); if (dist(g, p) > 0.05) g.moveTo(p.x, p.z, 0.12, clamp(dist(g, p) / 5, 0.15, 0.45)); }
 
-  grab(g) {
-    if (g.state === S.ON_STATION && Object.values(g.station.flaps).some((f) => f.on)) return false;
-    if (![S.ACTIVE, S.SECURED, S.ON_STATION].includes(g.state) || (g.tween && g.state !== S.ACTIVE && g.state !== S.SECURED)) return false;
+  /** Picks a present up. `at` says where the hand is, in units of the present's own box; some places bite back. */
+  grab(g, at) {
+    if (g.station && (Object.values(g.station.flaps).some((f) => f.on) || g.contained)) return false;
+    if (![S.ACTIVE, S.SECURED, S.ON_STATION].includes(g.state) || (g.tween && g.station)) return false;
     if (this.tape.holder === g) return false;
+    const ouch = g.hurts(at); if (ouch) { this.emit('ouch', { gift: g, kind: ouch, at }); return false; }
+    g.from = g.station ? null : { x: g.x, z: g.z };
     if (g.station) { const st = g.station; Object.assign(st, this.freshStation(st.i)); g.station = null; if (g.slot < 0) g.slot = this.takeSlot(g); }
-    g.tween = null; g.to(S.HELD); this.emit('grab', { gift: g });
+    g.tween = null; g.kin = false; g.want = null; g.vx = g.vz = g.vy = 0; g.b.grip = 0; g.b.squirm = false; g.to(S.HELD); g.anim = g.secured ? 'held' : 'struggle'; this.emit('grab', { gift: g });
     return true;
   }
   drag(g, x, z) { if (g.state === S.HELD) { g.x = x; g.z = z; } }
-  drop(g) {
+  /** Lets go: onto a free mat if one is under it, else down on the nearest clear bit of bench. */
+  drop(g, vx = 0, vz = 0) {
     if (g.state !== S.HELD) return;
-    g.y = 0;
     const st = this.stations.filter((s) => !s.gift).sort((a, b) => dist(g, STATIONS[a.i]) - dist(g, STATIONS[b.i]))[0];
-    if (st && dist(g, STATIONS[st.i]) < 1.25) return this.place(g, st);
-    if (g.secured) { g.to(S.SECURED); this.settle(g); }
-    else { g.to(S.ACTIVE); g.x = clamp(g.x, -2.7, 3.2); g.z = clamp(g.z, -0.45, 1.3); }
+    if (st && dist(g, STATIONS[st.i]) < 0.95) return this.place(g, st);
+    this.release(g); const p = this.table.free(g.x, g.z, g.r * 0.96, this.bodies, g) || g.from || this.slotPos(g); g.x = p.x; g.z = p.z;
+    if (g.bounce) { g.vx = clamp(vx, -4, 4); g.vz = clamp(vz, -4, 4); }
     this.emit('drop', { gift: g });
   }
-  /** Click-to-place: the present hops to a free station by itself. */
+  release(g) { g.to(g.secured ? S.SECURED : S.ACTIVE); g.b.mode = null; g.b.goal = null; }
+  /** It wriggles out of your hands. */
+  slip(g) {
+    this.release(g); const p = this.table.free(g.x, g.z, g.r, this.bodies, g) || this.slotPos(g); g.x = p.x; g.z = p.z;
+    const to = this.farFrom(g, g); if (to) g.leap(to.x * 0.5 + g.x * 0.5, to.z * 0.5 + g.z * 0.5, 2.4); flee(g, this); this.emit('slipped', { gift: g });
+  }
+  /** Puts a present on a station by itself. */
   place(g, st = this.freeStation()) {
     if (!st || st.gift || ![S.HELD, S.SECURED, S.ACTIVE].includes(g.state)) return false;
-    Object.assign(st, this.freshStation(st.i));
-    st.gift = g; g.station = st; g.slot = -1; st.hp = this.level('paper'); st.pattern = this.rng.int(5);
-    g.to(S.ON_STATION);
+    Object.assign(st, this.freshStation(st.i, g)); g.station = st; g.slot = -1; st.hp = this.level('paper'); st.pattern = this.rng.int(5);
+    g.kin = false; g.want = null; g.vx = g.vy = g.vz = 0; g.anim = g.secured ? 'held' : 'look'; g.to(S.ON_STATION);
+    this.emit('placing', { gift: g, station: st.i });
     const p = STATIONS[st.i], far = dist(g, p);
-    g.moveTo(p.x, p.z, far > 0.6 ? 0.5 : 0.1, far > 0.6 ? 0.34 : 0.14, () => this.emit('placed', { gift: g, station: st.i }));
+    g.moveTo(p.x, p.z, far > 1 ? 0.5 : 0.1, far > 1 ? 0.34 : 0.16, () => this.emit('placed', { gift: g, station: st.i }));
     return true;
   }
-  /** Folds one flap (or its pair with Double Fold). `from` is the progress a drag already made. */
+  /** Folds exactly the flap that was asked for, or nothing. `from` is the progress a drag already made. */
   fold(st, side, from = 0) {
     const g = st.gift;
-    if (!g || st.block > 0 || g.tween || g.state === S.NEUTRALIZING) return false;
-    const stage = this.stage(st);
-    if (stage !== 'sides' && stage !== 'ends') return false;
-    if (!g.secured) { this.burst(st); return false; }
-    const legal = stage === 'sides' ? ['L', 'R'] : ['F', 'B'];
-    if (!legal.includes(side) || st.flaps[side].on) side = legal.find((s) => !st.flaps[s].on);
-    const go = (s) => { const f = st.flaps[s]; if (f.on) return; f.on = true; f.t = Math.max(f.t, from); this.emit('fold', { station: st.i, side: s, gift: g }); };
+    if (!g || st.block > 0 || g.tween || g.state === S.NEUTRALIZING || st.torn[side] || !this.open(st).includes(side)) return false;
+    if (!isCard(side) && !g.secured) {
+      const bare = g.bare.find((r) => g.h.regions[r].flap === side);
+      if (bare) { this.puncture(st, side, bare); return false; }
+      if (g.def.id === 'pufferfish') { if (g.b.phase === 'big') { this.stretch(st, g); return false; } }
+      else if (!g.h.regions) { this.burst(st); return false; }
+    }
+    const go = (s) => { const f = st.flaps[s]; f.on = true; f.t = Math.max(f.t, from); this.emit('fold', { station: st.i, side: s, gift: g }); };
     go(side);
-    if (this.level('double')) go(PAIR[side]);
+    const pair = OPPOSITE[side]; if (this.level('double') && this.open(st).includes(pair) && !st.torn[pair] && !g.bare.some((r) => g.h.regions[r].flap === pair)) go(pair);
     g.to(S.FOLDING);
+    if (!g.secured && !g.h.regions && !isCard(side) && this.stage(st) === 'tape') this.secure(g);
     return true;
   }
+  /** Something sharp goes through the paper: this flap has to be patched with tape before it will hold. */
+  puncture(st, side, region) { st.torn[side] = true; st.flaps[side].t = Math.max(st.flaps[side].t, 0.6); st.gift.mistakes++; this.stats.tears++; this.emit('punctured', { station: st.i, side, region, gift: st.gift }); }
+  patch(st, side) {
+    if (!st.torn[side]) return false; if (this.tape.holder) { this.emit('noTape', { station: st.i, holder: this.tape.holder }); return 'stolen'; }
+    st.torn[side] = false; this.emit('patched', { station: st.i, side }); return true;
+  }
+  /** Something swelled up inside unfinished paper. */
+  stretch(st, g) { const on = Object.values(st.flaps).filter((f) => f.on); if (!on.length && !(st.flaps && Object.values(st.flaps).some((f) => f.t > 0.3))) return; on.forEach((f) => (f.on = false)); st.block = 0.5; g.mistakes++; this.stats.tears++; this.emit('paperTorn', { station: st.i, cause: 'stretch', gift: g }); }
   applyTape(st, from = 0) {
     if (this.stage(st) !== 'tape' || st.taping || st.block > 0) return false;
     if (this.tape.holder) { this.emit('noTape', { station: st.i, holder: this.tape.holder }); return 'stolen'; }
-    if (st.flaps.F.t < 0.6 || st.flaps.B.t < 0.6) { st.queueTape = true; return true; }
+    if (Object.values(st.flaps).some((f) => f.t < 0.6)) { st.queueTape = true; return true; }
     st.taping = true; st.tapeT = from; this.emit('tapeStart', { station: st.i });
     return true;
   }
@@ -169,7 +221,7 @@ export class Shift extends Emitter {
     if (this.stage(st) !== 'done' || g.state !== S.DECORATED || this.over) return false;
     if (this.jam > 0) { this.emit('jammed', { station: st.i }); return 'jammed'; }
     if (!g.to(S.DISPATCHED)) return false;                    // the only road to a reward, and it runs once per present
-    const R = ECONOMY, par = R.perfectPar + (g.tapeNeeded - 1) * 3;
+    const R = ECONOMY, par = R.perfectPar + Object.keys(st.flaps).length * R.perfectFlap + (g.tapeNeeded - 1) * 3;
     const perfect = g.mistakes === 0 && st.time <= par;
     this.combo++; this.comboT = R.comboTimeout;
     const mult = comboMultiplier(this.combo), rose = mult > comboMultiplier(this.combo - 1);
@@ -188,10 +240,10 @@ export class Shift extends Emitter {
     s.wrapped[g.id] = (s.wrapped[g.id] || 0) + 1;
     for (const m of g.mods) (s.mods[g.id] ??= []).includes(m) || s.mods[g.id].push(m);
     this.gifts.splice(this.gifts.indexOf(g), 1);
-    const pattern = st.pattern;
+    const pattern = st.pattern, wrap = st.wrap;
     Object.assign(st, this.freshStation(st.i));
     if (this.endless) this.timeLeft = Math.min(this.totalTime, this.timeLeft + Math.max(ENDLESS.timeFloor, ENDLESS.timePerDelivery - ENDLESS.timeDecay * s.delivered));
-    this.emit('delivered', { gift: g, station: st.i, coins, perfect, combo: this.combo, mult, rose, express, pattern });
+    this.emit('delivered', { gift: g, station: st.i, coins, perfect, combo: this.combo, mult, rose, express, pattern, wrap });
     if (!this.quotaMet && this.quota && s.delivered >= this.quota) { this.quotaMet = true; this.emit('quota', {}); }
     return true;
   }
@@ -214,40 +266,38 @@ export class Shift extends Emitter {
   }
   countEscape(g) { this.stats.escapes++; this.stats.escaped[g.id] = (this.stats.escaped[g.id] || 0) + 1; this.mistake(g); }
   /** Someone tried to wrap a present that did not want to be wrapped. */
-  burst(st) {
-    const g = st.gift;
-    if (!g || g.secured || !g.to(S.ESCAPING)) return;
-    this.countEscape(g);
-    Object.assign(st, this.freshStation(st.i)); st.block = 0.5;
-    g.station = null; g.slot = this.takeSlot(g);
-    const p = this.slotPos(g);
-    g.moveTo(p.x, p.z, 1.1, 0.7, () => { g.to(S.ACTIVE); this.emit('land', { gift: g }); });
-    this.emit('burst', { gift: g, station: st.i });
+  burst(st) { this.countEscape(st.gift); const g = st.gift; this.spring(st, 3.6); st.block = 0.5; this.emit('burst', { gift: g, station: st.i }); }
+  /** An angry animal comes out through the cardboard. */
+  breakout(st) { const g = st.gift, spiky = g.def.id === 'hedgehog'; this.countEscape(g); this.spring(st, 4.2); st.block = 0.5; this.stats.tears++; flee(g, this); this.emit('breakout', { gift: g, station: st.i, spiky }); }
+  /** Off the station in one jump, to the farthest clear spot around. */
+  spring(st, vy) {
+    const g = st.gift, p = STATIONS[st.i]; Object.assign(st, this.freshStation(st.i)); g.station = null; g.slot = this.takeSlot(g); g.tween = null; g.x = p.x; g.z = p.z; g.y = 0.35; g.to(S.ESCAPING); g.anim = 'jump';
+    const to = this.farFrom(g, p) || this.table.free(p.x - 1.4, p.z, g.r, this.bodies, g) || this.slotPos(g); g.leap(to.x, to.z, vy); g.b.ready = false; g.b.warn = 0;
   }
   leaveDesk(g) {
-    if (!g.to(S.ESCAPING)) return;
-    this.countEscape(g);
+    if (g.tween || !g.to(S.ESCAPING)) return;
+    this.countEscape(g); g.want = null; g.vx = g.vz = g.vy = 0;
     if (this.tape.holder === g) this.returnTape();
     const out = g.x > 0.4 ? { x: Math.min(g.x + 0.6, 3), z: 3.4 } : { x: g.x - 0.4, z: 3.4 };
     this.emit('leftDesk', { gift: g });
     g.moveTo(out.x, out.z, 1.2, 0.8, () => {
-      g.to(S.QUEUED); g.x = BELT.x0; g.z = BELT.z; g.y = BELT.y; g.slot = -1; g.age = 0; g.b = {};
+      g.to(S.QUEUED); g.anim = 'idle'; g.x = BELT.x0; g.z = BELT.z; g.y = BELT.y; g.slot = -1; g.age = 0; g.b = {};
       this.gifts.splice(this.gifts.indexOf(g), 1); this.gifts.push(g);
     });
   }
   damage(st, cause, g) {
-    if (st.block > 0) return;
+    if (st.block > 0 || st.tapes >= st.gift.tapeNeeded) return;           // sealed while it was winding up: too late
     if (st.hp > 0) { st.hp--; this.emit('paperHeld', { station: st.i, cause, gift: g, left: st.hp }); return; }
-    const last = ['B', 'F', 'R', 'L'].find((s) => st.flaps[s].on);
-    if (last) { st.flaps[last].on = false; if (this.level('double')) st.flaps[PAIR[last]].on = false; }
-    st.block = 0.7; st.hp = this.level('paper'); st.gift.mistakes++; this.stats.tears++;
+    const last = Object.keys(st.flaps).reverse().find((s) => !isCard(s) && st.flaps[s].on);
+    if (last) st.flaps[last].on = false;
+    st.taping = st.autoTape = st.queueTape = false; st.tapeT = 0; st.block = 0.7; st.hp = this.level('paper'); st.gift.mistakes++; this.stats.tears++;
     this.emit('paperTorn', { station: st.i, cause, gift: g });
   }
-  reopen(st, g) {
-    st.bowed = st.bowing = false; st.bowT = 0; st.taping = false; st.tapes = 0; st.tapeT = 0;
-    st.flaps.F.on = st.flaps.B.on = false; st.block = 0.5; st.gift.mistakes++;
-    st.gift.to(S.FOLDING);
-    this.emit('reopened', { station: st.i, gift: g });
+  /** The raccoon undoes one thing at a time: first the bow, then a strip of tape. */
+  loosen(st, g) {
+    st.gift.mistakes++; const bow = st.bowed || st.bowing;
+    if (bow) { st.bowed = st.bowing = false; st.bowT = 0; st.gift.to(S.SEALED); } else { st.taping = false; st.tapeT = 0; st.tapes = Math.max(0, st.tapes - 1); st.gift.to(S.FOLDING); }
+    this.emit('reopened', { station: st.i, gift: g, what: bow ? 'bow' : 'tape' });
   }
   jamChute(g) { this.jam = 3; this.emit('jam', { gift: g }); }
   takeTape(g) { if (!this.tape.holder) { this.tape.holder = g; this.emit('tapeTaken', { gift: g }); } }
@@ -265,7 +315,7 @@ export class Shift extends Emitter {
     const hazards = this.live((g) => g.def.disruptive && !g.secured);
     if (this.event?.id === 'batch' && this.event.gift) return this.event.gift;
     // each newly unlocked present is guaranteed an early appearance
-    if (this.intro.length && (this.spawned === 0 || this.spawned % 2 === 0 || this.spawned >= 6)) {
+    if (this.intro.length && (this.tutorial || this.spawned === 0 || this.spawned % 2 === 0 || this.spawned >= 6)) {
       const i = this.intro.findIndex((id) => !GIFTS[id].disruptive || hazards < this.cfg.hazards);
       if (i >= 0) return this.intro.splice(i, 1)[0];
     }
@@ -301,24 +351,27 @@ export class Shift extends Emitter {
   get beltLine() { return this.gifts.filter((g) => g.state === S.QUEUED || g.state === S.ARRIVING || g.state === S.AVAILABLE); }
   stepBelt(dt) {
     const line = this.beltLine, rush = this.event?.id === 'rush' ? 1.8 : 1;
-    this.beltMoving = false;
+    this.beltMoving = false; this.beltV = 0;
     if (this.brakeT > 0) return;
     this.spawnT -= dt * rush;
     const limit = this.tutorial ? 1 : 3;
     if (this.spawnT <= 0 && line.length < limit && !(this.tutorial && this.gifts.length)) { this.spawnT = this.cfg.interval; this.spawn(); }
     line.forEach((g, i) => {
-      const goal = BELT.waits[i] ?? BELT.x0;
-      if (g.x < goal) { g.x = Math.min(goal, g.x + TIMING.beltSpeed * rush * dt); this.beltMoving = true; }
+      const goal = BELT.waits[i] ?? BELT.x0; g.anim = 'look';
+      if (g.x < goal) { g.x = Math.min(goal, g.x + TIMING.beltSpeed * rush * dt); this.beltMoving = true; this.beltV = TIMING.beltSpeed * rush; }
       g.y = BELT.y;
       if (i === 0 && g.state === S.QUEUED) g.to(S.ARRIVING);
       if (i === 0 && g.x >= BELT.waits[0] - 0.001) g.to(S.AVAILABLE);
     });
+    if (this.gifts.some((g) => g.kin && g.tween && g.x < BELT.x1)) { this.beltMoving = true; this.beltV = TIMING.beltSpeed; }
     const first = line[0];
     if (first?.state === S.AVAILABLE && this.benchCount < this.benchCap) {
       first.to(S.ACTIVE); first.slot = this.takeSlot(first); first.age = 0;
-      const p = this.slotPos(first);
+      const q = this.slotPos(first), p = this.table.free(q.x, q.z, first.r, this.bodies, first) || q;
       if (first.has('express') && first.expressT === null) first.expressT = ECONOMY.expressTime;
-      first.moveTo(p.x, p.z, 0.75, 0.5, () => { this.emit('land', { gift: first, first: true }); });
+      // off the end of the belt over the steel plate, then along the bench to a free spot; it shoulders loose things aside
+      first.kin = true; const v = TIMING.beltSpeed, done = () => { first.kin = false; this.emit('land', { gift: first, first: true }); };
+      const mid = { x: -2.72, z: BELT.z }; first.moveTo(mid.x, mid.z, 0, (mid.x - first.x) / v, () => first.moveTo(p.x, p.z, 0, clamp(dist(mid, p) / v, 0.12, 0.8), done));
       this.emit('arrive', { gift: first });
     }
   }
@@ -329,52 +382,78 @@ export class Shift extends Emitter {
     const frozenTime = this.brakeT > 0;
     if (g.expressT > 0 && !this.tutorial) { g.expressT -= dt; if (g.expressT <= 0) { g.expressT = 0; this.emit('expressLate', { gift: g }); } }
     g.stepTween(dt);
-    const c = CONTROLLERS[g.def.behavior];
-    if (g.state === S.ACTIVE && !g.thaw && !frozenTime) {
-      if (!g.b.ready && !g.tween) { g.b.ready = true; c.enter(g, this); }
-      if (g.b.ready && (!g.tween || g.b.phase)) { g.age += dt; c.update(g, dt, this); }
+    const c = CONTROLLERS[g.def.behavior], st = g.station;
+    if (g.state === S.ACTIVE && !g.tween) {
+      if (g.thaw || frozenTime) { g.want = STILL; if (frozenTime) g.vx = g.vz = 0; g.anim = 'idle'; }
+      else { if (!g.b.ready) { g.b.ready = true; c.enter(g, this); } g.age += dt; c.update(g, dt, this); }
+    } else if (g.state === S.ESCAPING && !g.tween) {
+      if (g.t > 0.15 && g.y <= 0) { g.to(S.ACTIVE); this.emit('land', { gift: g }); }
     } else if (g.state === S.NEUTRALIZING) {
+      g.want = STILL;
       if (g.t >= g.b.dur) {
+        if (g.h.regions) g.covered[g.b.region] = true;
         g.uses++;
-        if (g.uses >= g.usesNeeded) this.secure(g);
-        else { g.to(g.station ? S.ON_STATION : S.ACTIVE); this.emit('partly', { gift: g }); }
+        if (g.uses >= g.usesNeeded) { this.secure(g); if (st) st.rage = 0; }
+        else { g.to(g.station ? S.ON_STATION : S.ACTIVE); this.emit('partly', { gift: g, left: g.usesNeeded - g.uses }); }
       }
-    } else if (g.state === S.SECURED && g.def.calms && !this.tutorial) {
-      g.calmT -= dt;
-      if (g.calmT <= 0) { g.secured = false; g.uses = 0; g.to(S.ACTIVE); g.b.ready = false; this.emit('wokeUp', { gift: g }); }
-    } else if (g.state === S.ON_STATION && !g.secured && !g.tween && !g.thaw && g.t > 2.6 && !this.tutorial) {
-      const st = g.station; Object.assign(st, this.freshStation(st.i)); g.station = null; g.slot = this.takeSlot(g);
-      if (g.to(S.ESCAPING)) { const p = this.slotPos(g); g.moveTo(p.x, p.z, 0.8, 0.55, () => g.to(S.ACTIVE)); this.emit('hopOff', { gift: g }); }
+    } else if (g.state === S.SECURED) g.want = STILL;
+    else if (g.state === S.HELD) {
+      g.y += (HOLD_Y - g.y) * Math.min(1, dt * 14);
+      if (!g.secured && !g.thaw && g.h.struggle && !frozenTime) {
+        g.b.grip += dt * g.speed; g.pose.alert = Math.min(1, g.b.grip / g.h.struggle);
+        if (!g.b.squirm && g.b.grip > g.h.struggle - 1) { g.b.squirm = true; this.emit('squirm', { gift: g }); }
+        if (g.b.grip > g.h.struggle) this.slip(g);
+      }
+    }
+    // good moods wear off, unless the lid is already shut
+    if (g.secured && g.def.calms && !g.contained && !this.tutorial && g.state !== S.NEUTRALIZING && !frozenTime) {
+      g.calmT -= dt; if (g.calmT <= 0) { g.secured = false; g.uses = 0; g.b.ready = false; g.drag = 5; if (g.state === S.SECURED) g.to(S.ACTIVE); if (g.state === S.HELD) g.b.grip = 0; g.anim = 'look'; this.emit('wokeUp', { gift: g }); }
+    }
+    if (st && !g.secured && !g.tween && !g.thaw && !frozenTime && (g.state === S.ON_STATION || g.state === S.FOLDING)) {
+      c.inside?.(g, dt, this, st);
+      if (st.wrap === 'crate') this.stepRage(st, dt * g.speed);
+      else if (g.t > g.h.restless / g.speed && !Object.values(st.flaps).some((f) => f.on)) { this.spring(st, 2.6); this.emit('hopOff', { gift: g }); }
     }
     if (g.secured) { g.pose.open += (0 - g.pose.open) * Math.min(1, dt * 14); g.pose.inflate = g.pose.open * ((g.def.params.grow ?? 1) - 1); }
+    if (g.body) g.pose.moving = Math.hypot(g.vx, g.vz) > 0.08 ? 1 : 0;
     if (g.state !== S.HELD) faceStep(g, dt);
+  }
+  /** Shut in cardboard and not happy about it: shakes, then a flap flies open and claws come through, then it leaves. */
+  stepRage(st, dt) {
+    const g = st.gift, was = st.rage; st.rage += dt / g.h.rage; g.anim = st.rage > 0.62 ? 'swat' : 'struggle'; const past = (k) => was < k && st.rage >= k;
+    if (past(0.3) || past(0.48)) this.emit('boxShake', { station: st.i, gift: g });
+    if (past(0.62)) { const s = Object.keys(st.flaps).filter((k) => isCard(k) && st.flaps[k].on).pop(); if (s) st.flaps[s].on = false; this.emit('boxTear', { station: st.i, gift: g, side: s }); }
+    if (past(0.82)) this.emit('boxShake', { station: st.i, gift: g });
+    if (st.rage >= 1) this.breakout(st);
   }
   stepStation(st, dt) {
     if (st.block > 0) st.block -= dt;
     const foldT = this.foldTime();
-    for (const s of FLAPS) { const f = st.flaps[s]; if (f.on && f.t < 1) f.t = Math.min(1, f.t + dt / foldT); else if (!f.on && f.t > 0 && !f.held) f.t = Math.max(0, f.t - dt / 0.25); }
+    for (const [k, f] of Object.entries(st.flaps)) { if (st.torn[k]) { f.t += (0.46 - f.t) * Math.min(1, dt * 8); continue; } if (f.on && f.t < 1) f.t = Math.min(1, f.t + dt / foldT); else if (!f.on && f.t > 0 && !f.held) f.t = Math.max(0, f.t - dt / 0.25); }
     const g = st.gift;
     if (!g || g.tween) return;
-    if (g.secured) st.time += dt;
+    if (g.secured) { st.time += dt; st.rage = Math.max(0, st.rage - dt); }
     const stage = this.stage(st);
-    const folded = FLAPS.every((s) => st.flaps[s].t > 0.95);
+    const folded = Object.values(st.flaps).every((f) => f.on && f.t > 0.95);
+    if (stage === 'lid' && g.secured && Object.keys(st.flaps).every((k) => !isCard(k) || st.flaps[k].t > 0.97 && st.flaps[k].on)) { g.contained = true; st.auto = 0; this.emit('contained', { station: st.i, gift: g }); return; }
     if (st.queueTape && stage === 'tape') { if (folded) { st.queueTape = false; this.applyTape(st); } }
+    if (st.taping && stage !== 'tape') { st.taping = st.autoTape = false; st.tapeT = 0; }
     if (st.taping) {
       const auto = st.autoTape;
       st.tapeT += dt / (auto ? TIMING.autoTape : TIMING.tape * (1 - 0.2 * this.level('tape')));
-      if (st.tapeT >= 1) { st.taping = false; st.tapeT = 0; st.tapes++; st.autoTape = false; this.emit('taped', { station: st.i, left: g.tapeNeeded - st.tapes }); if (st.tapes >= g.tapeNeeded) { g.to(S.SEALED); this.emit('sealed', { station: st.i, gift: g }); } }
+      if (st.tapeT >= 1) { st.taping = false; st.tapeT = 0; st.tapes++; st.autoTape = false; this.emit('taped', { station: st.i, left: g.tapeNeeded - st.tapes }); if (st.tapes >= g.tapeNeeded) { g.to(S.FOLDING); g.to(S.SEALED); this.emit('sealed', { station: st.i, gift: g }); } }
     }
     if (st.bowing) {
       st.bowT += dt / TIMING.bow;
       if (st.bowT >= 1) { st.bowing = false; st.bowed = true; g.to(S.DECORATED); this.emit('decorated', { station: st.i, gift: g }); }
     }
     // machinery
-    if (!g.secured || st.block > 0) return;
+    if (!g.secured || st.block > 0 || st.carried) return;
     st.auto += dt;
     const machine = this.level('wrapper') && st.i === 0;
-    if ((stage === 'sides' || stage === 'ends') && machine && st.auto > TIMING.autoFold) {
-      st.auto = 0; const legal = stage === 'sides' ? ['L', 'R'] : ['F', 'B'];
-      this.emit('machine', { station: st.i }); this.fold(st, legal.find((s) => !st.flaps[s].on));
+    const next = machine && st.auto > TIMING.autoFold ? this.open(st)[0] : null;
+    if (next) {
+      st.auto = 0; this.emit('machine', { station: st.i }); if (st.torn[next]) this.patch(st, next); else this.fold(st, next);
     } else if (stage === 'tape' && folded && !st.taping && (machine || this.level('taper')) && st.auto > 0.3) {
       st.auto = 0; st.taping = true; st.autoTape = true; st.tapeT = 0; this.emit('tapeStart', { station: st.i, auto: true });
     } else if (stage === 'bow' && !st.bowing && (machine || this.level('bow')) && st.auto > 0.25) { st.auto = 0; this.applyBow(st); }
@@ -399,13 +478,14 @@ export class Shift extends Emitter {
     this.brakeT = Math.max(0, this.brakeT - dt); this.brakeCd = Math.max(0, this.brakeCd - dt); this.jam = Math.max(0, this.jam - dt);
     this.stepBelt(dt);
     for (const g of [...this.gifts]) this.stepGift(g, dt);
+    this.table.update(dt, this.bodies, this.solids); this.feed(dt);
     for (const st of this.stations) this.stepStation(st, dt);
     this.stepEvents(dt);
     this.cursor.speed = Math.max(0, this.cursor.speed - dt * 60);
     const snacks = this.level('snacks');
     if (snacks && !this.tutorial) {
       this.snackCd = Math.max(0, this.snackCd - dt);
-      const hungry = this.snackCd <= 0 && this.gifts.find((g) => g.def.family === 'creature' && g.state === S.ACTIVE && !g.tween && !g.thaw && g.t > 0.6);
+      const hungry = this.snackCd <= 0 && this.gifts.find((g) => g.def.family === 'creature' && !g.secured && !g.tween && !g.thaw && ((g.state === S.ACTIVE && g.t > 0.6) || (g.station && g.station.rage > 0.2)));
       if (hungry) { this.snackCd = TIMING.snackCooldown[snacks]; this.emit('snack', { gift: hungry }); this.useTool(hungry.method, hungry); }
     }
     if (this.tutorial) return;
@@ -416,6 +496,13 @@ export class Shift extends Emitter {
     this.timeLeft -= dt;
     if (!this.warned && this.timeLeft < 30) { this.warned = true; this.emit('hurry', { short: this.quota - this.stats.delivered }); }
     if (this.timeLeft <= 0) { this.timeLeft = 0; this.finish(); }
+  }
+  /** Food held close enough to a mouth gets eaten. */
+  feed(dt) {
+    const o = this.offer; if (!o) return;
+    const g = this.gifts.find((q) => q.method === o.tool && q.def.family === 'creature' && !q.secured && !q.thaw && !q.tween && (q.state === S.ACTIVE || q.state === S.ON_STATION || q.state === S.FOLDING) && dist(q, o) < 0.72 + (q.station ? 0.15 : 0));
+    this.nibble = g ? (this.nibble || 0) + dt : 0;
+    if (this.nibble > 0.3) { this.nibble = 0; if (this.useTool(o.tool, g) === 'ok') { this.offer = null; this.emit('fed', { gift: g, tool: o.tool }); } }
   }
   endTutorial() { this.tutorial = false; this.spawnT = 0.3; this.emit('tutorialDone', {}); }
 }

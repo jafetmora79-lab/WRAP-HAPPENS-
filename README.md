@@ -21,22 +21,25 @@ npm run build
 
 ## Controls
 
-Everything is done with the mouse.
+Everything is done by grabbing and dragging. Clicking only pokes things: it cracks ice, winds down clockwork and presses switches.
 
 | Action | How |
 | --- | --- |
-| Use a tool | Click its bin, then click the present. Or drag it over |
-| Place a calm present | Drag it to the green mat, or click it |
-| Fold | Swipe the sides across, then the ends in. Or click the paper |
-| Tape, bow | Swipe the seam, then click the parcel. Or click for both |
-| Ship | Throw it to the right, or click it |
-| Put a tool back, take a present off the mat | Right click |
+| Use a tool, give a treat | Drag it from its bin onto the present. A clicked tool stays in the hand |
+| Move a present | Drag it. Mind where you hold a cactus or a crab |
+| Fold | Grab the edge of one sheet or box flap and pull it across. One pull, one flap |
+| Tape | Drag the roll along the whole seam, let go to cut. On a tear it makes a patch |
+| Bow | Drag one onto the taped parcel |
+| Ship | Pick the parcel up and carry or throw it into the chute |
+| Let go of everything | Right click |
 | Pause | Esc, or the button. Losing focus pauses too |
 
 ## What is in it
 
 - Fifteen presents in five families, each with its own behaviour and countermeasure
-- Five nights, a lesson on the first delivery, and an endless shift afterwards
+- Seven ways to wrap: boxes, gathered round parcels, rolls with twisted ends, tall shapes, wedges, strips, and cardboard boxes for anything with legs
+- A solid bench: presents roll, bump, get swatted and walk round each other
+- Five nights, a lesson on the first three presents, and an endless shift afterwards
 - Eighteen upgrades that appear on the bench, six modifiers, workshop events, combos
 - Santa's Naughty List, with a turning 3D view of everything you have met
 - Synthesised sound and music, volume controls, three quality levels, a reduced motion switch
@@ -60,7 +63,7 @@ An `ogg` at `public/assets/audio/workshop.ogg` replaces the built-in music.
 
 ## Development tools
 
-In `npm run dev` only: `?dev` opens a panel to spawn presents with modifiers, pick a night, add coins or unlock everything. `?preview=all` (or `?preview=cat`) shows the models.
+In `npm run dev` only: `?dev` opens a panel to spawn presents with modifiers, pick a night, add coins, unlock everything or show the colliders. `?preview=all` (or `?preview=cat`) shows the models.
 
 ## Tests
 
@@ -74,17 +77,17 @@ Rules, every present, upgrades and a soak test.
 npm run test:sim
 ```
 
-Simulated beginner, average and expert elves play the campaign with three shopping styles. Quotas in `src/config/nights.js` are tuned with it.
+Simulated beginner, average and expert elves play the campaign with three shopping styles. Quotas in `src/config/nights.js` are tuned with it and then checked with a real mouse in the browser tests below, which also print how long each gesture takes.
 
 ```bash
 npm run build && npm run test:e2e
 ```
 
-Plays the game in Chromium with a real mouse, including the full campaign. Needs Playwright. Name parts to run only those, for example `npm run test:e2e -- gifts`.
+Plays the game in Chromium with a real mouse, including every night of the campaign. Needs Playwright. Name parts to run only those, for example `npm run test:e2e -- hands trouble`.
 
 ## How it is put together
 
-`src/sim` is the game itself with no graphics and emits events. `src/view` draws it, `src/floor.js` turns events into sound and effects, `src/input.js` handles the mouse, `src/ui` is the interface, `src/config` holds all the data and tuning.
+`src/sim` is the game itself with no graphics and emits events. `src/view` draws it, `src/floor.js` turns events into sound and effects, `src/input.js` handles the mouse, `src/ui` is the interface, `src/config` holds all the data and tuning. `src/config/handling.js` says how each present is wrapped, held and collides; `src/sim/physics.js` is the tabletop; `src/view/parcel.js` folds the paper; `src/view/rigs.js` moves the animals. `src/guide.js` works out the next sensible gesture for the lesson's ghost hand, and the browser tests follow it with a real mouse.
 
 ## Known limitations
 

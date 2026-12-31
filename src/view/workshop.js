@@ -84,7 +84,7 @@ export class Workshop {
       garland(r, [o.x - 0.35, o.y + o.h + 0.16, BACK + 0.36], [o.x + o.w + 0.35, o.y + o.h + 0.16, BACK + 0.36], 0.22, this.lightSpots);
     }
     // left wall has the delivery hatch, right wall is plain
-    const hatch = { x: -BELT.z - 0.85, y: -0.12, w: 1.7, h: 1.75 };
+    const hatch = { x: -BELT.z - 0.85, y: -0.3, w: 1.7, h: 1.95 };
     const left = logWall(-6, 6.4, FLOOR, TOP, [hatch]); left.position.x = LEFT; left.rotation.y = Math.PI / 2; r.add(left);
     put(r, new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({ color: '#120b08' }), [LEFT - 0.9, 0.7, BELT.z], [0, Math.PI / 2, 0]);
     const right = logWall(-6.4, 6, FLOOR, TOP); right.position.x = RIGHT; right.rotation.y = -Math.PI / 2; r.add(right);
@@ -120,24 +120,37 @@ export class Workshop {
     put(b, geo.box(w - 0.1, 0.1, 0.72, 0.02), 'wood', [cx, 0.05, -1.24]); put(b, geo.box(w - 0.1, 0.24, 0.07, 0.02), 'woodDark', [cx, 0.16, -1.6]);
     this.root.add(bake(b));
   }
+  /** One continuous belt: along the top, round the end roller, back underneath. The end roller stops short of the bench and a
+   *  steel plate, let into the bench top, carries presents across. No two faces share a plane. */
   conveyor() {
-    const c = group(this.root), x0 = LEFT - 0.7, x1 = BELT.x1 + 0.05, len = x1 - x0, cx = (x0 + x1) / 2, w = 1.05;
-    this.beltTex = canvasTexture(128, 64, (x) => { x.fillStyle = '#4a433f'; x.fillRect(0, 0, 128, 64); x.fillStyle = '#5b524c'; x.fillRect(0, 0, 58, 64); x.fillStyle = '#322c2a'; x.fillRect(58, 0, 6, 64); x.fillRect(122, 0, 6, 64); x.fillStyle = '#8f7f5e'; x.fillRect(20, 6, 18, 5); x.fillRect(20, 53, 18, 5); }, { repeat: [len / 0.9, 1] });
-    const belt = put(this.root, geo.box(len, 0.1, w, 0.04), [1].map(() => new THREE.MeshStandardMaterial({ map: this.beltTex, roughness: 0.9 }))[0], [cx, BELT.y - 0.05, BELT.z]);
-    const uv = belt.geometry.attributes.uv, p = belt.geometry.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / len + 0.5, p.getZ(i) / w + 0.5);
-    belt.receiveShadow = true;
+    const c = group(this.root), z = BELT.z, y = BELT.y, R = 0.07, hw = 0.47, x0 = LEFT - 0.7, xe = BELT.x1 - 0.13, rail = hw + 0.08, path = [];
+    path.push([x0, y]); for (let x = x0 + 0.5; x < xe; x += 0.5) path.push([x, y]); for (let i = 0; i <= 10; i++) { const a = Math.PI / 2 - (i / 10) * Math.PI; path.push([xe + Math.cos(a) * R, y - R + Math.sin(a) * R]); } path.push([x0, y - 2 * R]);
+    this.tile = 0.9; const pos = [], uv = [], idx = []; let run = 0; path.forEach(([x, q], i) => { if (i) run += Math.hypot(x - path[i - 1][0], q - path[i - 1][1]); pos.push(x, q, z + hw, x, q, z - hw); uv.push(run / this.tile, 0, run / this.tile, 1); if (i) { const a = i * 2 - 2; idx.push(a, a + 2, a + 3, a, a + 3, a + 1); } });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    this.beltTex = canvasTexture(256, 128, (x) => { x.fillStyle = '#4d4642'; x.fillRect(0, 0, 256, 128); x.fillStyle = '#57504a'; x.fillRect(0, 0, 122, 128); x.fillStyle = '#38312e'; x.fillRect(118, 0, 10, 128); x.fillRect(246, 0, 10, 128); x.fillStyle = '#877858'; for (const q of [12, 108]) x.fillRect(40, q, 36, 8); }, { repeat: [1, 1] });
+    this.belt = put(this.root, g, new THREE.MeshStandardMaterial({ map: this.beltTex, roughness: 0.92, side: THREE.DoubleSide })); this.belt.receiveShadow = true;
+    const len = BELT.x1 - 0.03 - x0, cx = x0 + len / 2;
     for (const s of [-1, 1]) {
-      put(c, geo.box(len, 0.24, 0.12, 0.03), 'wood', [cx, BELT.y - 0.04, BELT.z + s * (w / 2 + 0.08)]); put(c, geo.box(len, 0.05, 0.14, 0.01), 'brass', [cx, BELT.y + 0.1, BELT.z + s * (w / 2 + 0.08)]);
-      for (let x = x0 + 0.5; x < x1; x += 0.8) put(c, geo.cyl(0.06, 0.06, 0.05, 8), 'brass', [x, BELT.y - 0.05, BELT.z + s * (w / 2 + 0.15)], [Math.PI / 2, 0, 0]);
+      put(c, geo.box(len, 0.26, 0.1, 0.015), 'wood', [cx, y - 0.05, z + s * rail]); put(c, geo.box(len + 0.01, 0.035, 0.13, 0.01), 'brass', [cx, y + 0.092, z + s * rail]);
+      for (let x = x0 + 0.5; x < xe; x += 0.8) put(c, geo.cyl(0.05, 0.05, 0.03, 8), 'brass', [x, y - 0.07, z + s * (rail + 0.055)], [Math.PI / 2, 0, 0]);
+      put(c, geo.cyl(0.085, 0.085, 0.04, 10), 'iron', [xe, y - R, z + s * (rail + 0.06)], [Math.PI / 2, 0, 0]);                       // bearing of the end roller
+      put(c, geo.box(0.3, 0.12, 0.06, 0.01), 'iron', [BELT.x1 - 0.02, -0.29, z + s * (rail - 0.06)]);                                 // bracket under the bench edge
+      for (let x = LEFT + 0.7; x < xe; x += 1.62) put(c, geo.box(0.15, 2.12, 0.15, 0.02), 'woodDark', [x, FLOOR + 1.06, z + s * 0.5]);
     }
-    for (let x = LEFT + 0.6; x < x1; x += 1.5) for (const s of [-1, 1]) put(c, geo.box(0.16, 2.35, 0.16, 0.02), 'woodDark', [x, FLOOR + 1.17, BELT.z + s * 0.5]);
+    for (let x = LEFT + 0.7; x < xe; x += 1.62) { put(c, geo.box(0.1, 0.1, 0.86, 0.01), 'woodDark', [x, -0.3, z]); put(c, geo.box(0.08, 0.08, 0.86, 0.01), 'woodDark', [x, -1.5, z]); }
+    for (let x = LEFT + 1.5; x < xe - 0.2; x += 0.8) put(c, geo.cyl(0.05, 0.05, 0.9, 8), 'steel', [x, y - R - 0.004, z], [Math.PI / 2, 0, 0]);
+    // the plate: top falls gently from belt height to bench height, everything under it is buried in the bench
+    const wedge = new THREE.Shape([[xe + R * 0.62, y - 0.007], [BENCH.x0 + 0.2, 0.003], [BENCH.x0 + 0.2, -0.03], [xe + R + 0.012, -0.03]].map((q) => new THREE.Vector2(...q)));
+    const plate = put(c, new THREE.ExtrudeGeometry(wedge, { depth: hw * 2 + 0.02, bevelEnabled: false }), 'steel', [0, 0, z - hw - 0.01]); plate.receiveShadow = true;
+    for (const s of [-0.4, 0, 0.4]) put(c, geo.cyl(0.018, 0.018, 0.008, 8), 'brass', [BENCH.x0 + 0.13, 0.006, z + s]);
+    // the opening it comes through
+    for (const s of [-1, 1]) put(c, geo.box(0.34, 1.95, 0.16, 0.02), 'woodDark', [LEFT + 0.1, 0.72, z + s * 0.92]); put(c, geo.box(0.36, 0.2, 2.1, 0.02), 'woodDark', [LEFT + 0.1, 1.72, z]); put(c, geo.box(0.36, 0.12, 1.7, 0.02), 'woodDark', [LEFT + 0.1, -0.25, z]);
     this.root.add(bake(c));
-    this.rollers = [];
-    for (let i = 0; i < 2; i++) { const r = put(this.root, geo.cyl(0.12, 0.12, w, 8), 'brass', [x1 + 0.03 - i * (len - 0.4), BELT.y - 0.07, BELT.z], [Math.PI / 2, 0, 0]); r.castShadow = true; this.rollers.push(r); }
+    this.rollers = [put(this.root, geo.cyl(R - 0.006, R - 0.006, 1.06, 10), 'steel', [xe, y - R, z], [Math.PI / 2, 0, 0])];
     // arrival bell
-    const bell = this.bell = group(this.root, -3.12, 1.12, BELT.z - 0.72);
+    const bell = this.bell = group(this.root, -3.3, 1.12, BELT.z - 0.78);
     put(bell, geo.cyl(0.05, 0.17, 0.2, 10), 'brass', [0, -0.12, 0]); put(bell, geo.ball(0.05, 1), 'iron', [0, -0.25, 0]);
-    const post = group(this.root); put(post, geo.box(0.1, 1.1, 0.1), 'woodDark', [-3.12, 0.62, BELT.z - 0.92]); put(post, geo.box(0.08, 0.08, 0.34), 'iron', [-3.12, 1.16, BELT.z - 0.8]); this.root.add(bake(post));
+    const post = group(this.root); put(post, geo.box(0.1, 1.4, 0.1), 'woodDark', [-3.3, 0.5, BELT.z - 0.98]); put(post, geo.box(0.08, 0.08, 0.34), 'iron', [-3.3, 1.16, BELT.z - 0.86]); this.root.add(bake(post));
   }
   chute() {
     const c = group(this.root, CHUTE.x + 0.1, 0, CHUTE.z);
@@ -273,7 +286,7 @@ export class Workshop {
   }
   update(dt, s = {}) {
     this.t += dt; const t = this.t;
-    if (s.beltMoving) { this.beltTex.offset.x -= dt * 0.52; this.rollers.forEach((r) => (r.rotation.y -= dt * 9)); }
+    if (s.belt) { this.beltTex.offset.x = (this.beltTex.offset.x - (dt * s.belt) / this.tile) % 1; this.rollers.forEach((r) => r.rotateY((dt * s.belt) / 0.07)); }   // same speed as the presents on it
     this.curtain.forEach((c, i) => { const near = s.curtain || 0; c.rotation.z += ((near ? 0.55 + Math.sin(t * 9 + i) * 0.12 : Math.sin(t * 0.8 + i) * 0.03) - c.rotation.z) * Math.min(1, dt * 8); });
     this.bellSwing = Math.max(0, (this.bellSwing || 0) - dt); this.bell.rotation.z = Math.sin(t * 24) * 0.6 * this.bellSwing;
     this.leverPull = Math.max(0, this.leverPull - dt * 2.4); this.leverArm.rotation.z = 0.5 - Math.sin(Math.min(1, this.leverPull) * Math.PI) * 1.1;

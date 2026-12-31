@@ -22,7 +22,7 @@ export class UI {
       <button class="finish btn red" hidden>Finish shift</button>
       <button class="pausebtn" aria-label="Pause"><i></i><i></i></button>
       <div class="banner" aria-live="polite"></div><div class="ticket" hidden></div><div class="hint"></div>
-      <div class="coach" hidden><p></p><button class="link">Skip the lesson</button></div><div class="pointer" hidden><svg viewBox="0 0 40 52"><path d="M20 50 4 28h9V3h14v25h9z"/></svg></div></div>`);
+      <div class="coach" hidden><p></p><button class="link">Skip the lesson</button></div><svg class="demo" hidden><path/><circle class="to" r="26"/><circle class="tap" r="8"/><g class="hand"><path d="M-4 0c-3 0-5 2-5 5v17l-4-4c-3-3-7 0-5 4l8 15c2 4 5 6 10 6h5c7 0 11-5 11-11V17c0-5-7-5-7-1 0-5-7-5-7-1 0-5-6-5-6 0V5c0-3-2-5-5-5z"/></g></svg></div>`);
     this.floats = h('<div class="floats" aria-hidden="true"></div>'); this.layer = h('<div class="layer"></div>'); root.append(this.hud, this.floats, this.layer);
     this.$ = (s) => this.hud.querySelector(s); this.$('.finish').onclick = () => on.finish(); this.$('.pausebtn').onclick = () => on.pause(); this.$('.coach .link').onclick = () => on.skip();
     root.addEventListener('pointerover', (e) => { const b = e.target.closest('button'); if (b && b !== this.lastHover) on.sound('hover'); this.lastHover = b; }); root.addEventListener('click', (e) => { if (e.target.closest('button') && !e.target.closest('.buy')) on.sound('click'); });
@@ -49,8 +49,12 @@ export class UI {
   }
   banner(title, sub = '', ms = 2600) { const b = h(`<div class="note"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</div>`); this.$('.banner').replaceChildren(b); setTimeout(() => { b.classList.add('out'); setTimeout(() => b.remove(), 350); }, ms); }
   coach(step, at) {
-    const c = this.$('.coach'), p = this.$('.pointer'); c.hidden = !step; p.hidden = !at; if (!step) { this.coachText = null; return; }
-    if (this.coachText !== step.text) { this.coachText = step.text; c.querySelector('p').innerHTML = step.text; c.animate([{ transform: 'translateX(-50%) scale(.94)' }, { transform: 'translateX(-50%) scale(1)' }], { duration: 220, easing: 'ease-out' }); } if (at) p.style.transform = `translate(${at.x}px,${at.y}px)`;
+    const c = this.$('.coach'), d = this.$('.demo'); c.hidden = !step?.text; d.toggleAttribute('hidden', !at?.length); if (!step) { this.coachText = null; return; }
+    if (step.text && this.coachText !== step.text) { this.coachText = step.text; c.querySelector('p').innerHTML = step.text; c.animate([{ transform: 'translateX(-50%) scale(.94)' }, { transform: 'translateX(-50%) scale(1)' }], { duration: 220, easing: 'ease-out' }); }
+    if (!at?.length) { this.demoStep = null; return; }
+    // the ghost hand: reach, press, pull along the path, let go, again
+    if (this.demoStep !== step.step) { this.demoStep = step.step; this.demoT = 0; } this.demoT += step.dt; const L = 2.1, t = this.demoT % L, k = step.tap ? 0 : Math.min(1, Math.max(0, (t - 0.45) / 1.05)), e = k * k * (3 - 2 * k), q = e * (at.length - 1), a = at[Math.floor(q)], b = at[Math.min(at.length - 1, Math.floor(q) + 1)], f = q % 1, x = a.x + (b.x - a.x) * f, y = a.y + (b.y - a.y) * f, down = t > 0.3 && t < 1.65, end = at[at.length - 1], [line, to, ring, hand] = d.children;
+    line.setAttribute('d', step.tap ? '' : 'M' + at.map((v) => `${v.x.toFixed(1)} ${v.y.toFixed(1)}`).join('L')); to.setAttribute('cx', end.x); to.setAttribute('cy', end.y); to.style.display = step.tap ? 'none' : ''; ring.setAttribute('cx', x); ring.setAttribute('cy', y); ring.setAttribute('r', down ? 15 : 7); hand.setAttribute('transform', `translate(${x} ${y}) scale(${down ? 0.92 : 1.08})`); hand.style.opacity = t < 0.2 ? t * 5 : t > 1.85 ? (L - t) * 4 : 1;
   }
 
   // -------------------------------------------------------------- screens

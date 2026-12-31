@@ -1,23 +1,29 @@
-// The first delivery, taught by doing it. Each step says what to do and where to look; it advances when the simulation does.
-import { STATIONS, TOOL_X, TOOL_Z, BELT, CHUTE } from './config/layout.js';
+// The first three presents, taught by doing them with the clock stopped: the cat (feed, catch, box), the cactus (hold the pot,
+// pad the spikes) and the basketball (stop it, gather round paper). A ghost hand acts out the next gesture.
+import { next } from './guide.js';
+import { BELT } from './config/layout.js';
+import { S } from './sim/gift.js';
+const TOTAL = 3;
+const WRAP = {
+  lid: { cat: 'Quick, <b>pull the four box flaps shut</b> while it chews.' },
+  gather: { _: '<b>Drag each sheet up to the top.</b> Round things get gathered paper.' },
+  sides: { cat: 'Boxed. Now <b>pull the paper up</b> round each side.', cactus: '<b>Pull the paper up</b> round each side.', _: '<b>Drag each side</b> over the top.' },
+  ends: { _: 'Now <b>fold the ends in</b>.' }, neck: { _: '<b>Pinch the top</b> together.' },
+  tape: { _: 'Grab the <b>tape</b> and drag it <b>all along the seam</b>. Let go to cut.' }, bow: { _: 'Set a <b>bow</b> on top.' }, ship: { _: 'Pick it up and <b>throw it down the chute</b>.' },
+  patch: { _: 'Ripped! <b>Drag tape onto the tear.</b>' },
+};
+const FIRST = { cat: 'Your first order: one affectionate kitten.', cactus: 'Second order: a houseplant. It bites back.', basketball: 'Last practice order. It does not like sitting still.' };
 export class Tutorial {
-  constructor(shift, floor, input) { Object.assign(this, { shift, floor, input }); this.done = false; shift.on('delivered', () => { this.done = true; }); }
+  constructor(shift, floor, input) { Object.assign(this, { shift, floor, input }); this.done = false; shift.on('delivered', () => { if (shift.stats.delivered >= TOTAL) this.done = true; }); }
   step() {
-    const s = this.shift, g = s.gifts[0], st = s.stations[0], P = STATIONS[0];
-    if (this.done) return null;
-    if (!g || g.x < BELT.waits[0] - 0.4) return { text: 'Your first order is on the belt: one affectionate kitten.', at: { x: -4.6, y: 1.1, z: BELT.z } };
-    const top = this.floor.above(g);
-    if (!g.secured) {
-      if (g.state === 'NEUTRALIZING') return { text: 'It is considering the offer.' };
-      if (this.input.tool === 'fish') return { text: 'Give the fish to the cat.', at: top };
-      return { text: 'It is not affectionate. Pick up the <b>fish</b>.', at: { x: TOOL_X.fish, y: 0.6, z: TOOL_Z } };
-    }
-    if (!st.gift) return { text: 'Bribed. Now <b>drag the cat onto the green mat</b>, or just click it.', at: top };
-    const stage = s.stage(st), y = this.floor.stations[0].dim.h + 0.35;
-    if (stage === 'sides') return { text: 'Hold the mouse and <b>swipe across</b> to fold each side over. Clicking works too.', at: { x: P.x + (st.flaps.L.on ? 0.8 : -0.8), y: 0.6, z: P.z } };
-    if (stage === 'ends') return { text: 'Now the ends: <b>swipe up</b>, then <b>swipe down</b>.', at: { x: P.x, y: 0.6, z: P.z + (st.flaps.F.on ? -0.8 : 0.8) } };
-    if (stage === 'tape') return { text: '<b>Swipe along the seam</b> to tape it shut.', at: { x: P.x, y, z: P.z } };
-    if (stage === 'bow') return { text: 'Click the parcel to add a <b>bow</b>.', at: { x: P.x, y, z: P.z } };
-    return { text: 'Lovely. <b>Throw it to the right</b>, down the chute.', at: { x: CHUTE.x, y: 0.7, z: CHUTE.z } };
+    const s = this.shift, g = s.gifts[s.gifts.length - 1], id = g?.id; if (this.done || !g) return this.done ? null : { text: 'The next order is on its way.' };
+    if (g.x < BELT.waits[0] - 0.4 || g.kin) return { text: FIRST[id] || '', path: null };
+    if (g.state === S.ESCAPING) return { text: 'It got out! Feed it and try again.' };
+    const a = next(s, this.floor), busy = this.input.press?.kind && this.input.press.kind !== 'none', show = (text) => ({ text, path: busy ? null : a?.path, tap: a?.do === 'tap', step: a?.what + (a?.id || a?.region || '') });
+    if (g.state === S.HELD) return { text: id === 'cat' ? 'Into the box!' : 'Onto the mat with it.', path: null };
+    if (!a) return { text: g.state === S.NEUTRALIZING && id === 'cat' ? 'It is considering the offer.' : '' };
+    if (a.what === 'tool') return show({ cat: 'It is not affectionate. <b>Drag the fish to its mouth.</b>', cactus: '<b>Drag a cushion onto each spiky part.</b> The pot is safe.', basketball: '<b>Drag a strap onto it</b> before it rolls away.' }[id]);
+    if (a.what === 'place') return show({ cat: 'It is eating. <b>Pick it up and drop it in the box</b> before the fish runs out.', cactus: '<b>Hold it by the pot</b>, nowhere else, and carry it to the mat.', basketball: 'Strapped. <b>Carry it to the mat.</b>' }[id]);
+    const w = WRAP[a.what]; return show(w?.[id] || w?._ || '');
   }
 }
