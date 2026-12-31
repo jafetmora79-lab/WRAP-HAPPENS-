@@ -30,7 +30,7 @@ export class GiftView {
   setModel() {
     this.model?.root.removeFromParent();
     this.model = makeModel(this.g.def); this.body.add(this.model.root);
-    this.size = this.model.size.clone().multiplyScalar(this.base);
+    this.size = this.model.size.clone().multiplyScalar(this.base); this.reach = (this.model.reach ?? this.model.size).clone().multiplyScalar(this.base); this.reach.ball = (this.model.reach?.ball || 0) * this.base;
     if (this.g.has('golden')) this.model.root.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.color?.lerp(new THREE.Color('#ffc53d'), 0.62); m.material.metalness = 0.55; m.material.roughness = 0.38; m.material.emissive = new THREE.Color('#7a4a00'); m.material.emissiveIntensity = 0.45; m.material.emissiveMap = null; } });
   }
   setMods() {
@@ -49,10 +49,10 @@ export class GiftView {
   apply(tool, region) {
     const s = this.model.size, at = this.model.attach || {}, n = this.g.uses, add = (o, from) => { shadows(o); this.acc.add(o); (this.anims ??= []).push({ o, t: 0, s: o.scale.clone(), from }); };
     if (tool === 'strap') {
-      const strap = mat('leather'), a = group(null, 0, s.y / 2, 0), b = group(null, 0, s.y / 2, 0);
-      const w = Math.min(s.x, 0.95), belt = (g, r, dx, z) => put(g, geo.torus(0.5, 0.034, 4, 18), strap, [0, 0, 0], [0, r, 0], [dx * 1.03, s.y * 1.05, z]);
-      belt(a, 0, w, 3); belt(b, Math.PI / 2, s.z * 1.04, 3);
-      put(a, geo.box(0.17, 0.05, 0.17, 0.015), 'brass', [0, s.y * 0.54, 0]); add(a, 1.8); add(b, 1.6);
+      // one strap over the top from side to side, one round the middle with a buckle: both stay clear of the face
+      const ball = this.model.attach?.bands === undefined && s.x > 0.9 && s.y > 0.9, a = group(null, 0, s.y / 2, 0), b = group(null, 0, s.y * 0.27, 0), belt = (g, turn, x, y) => { const o = group(g); o.rotation.x = turn; o.scale.set(x, 1, y); put(o, geo.lathe([[0.485, -0.05], [0.515, -0.05], [0.522, -0.04], [0.522, 0.04], [0.515, 0.05], [0.485, 0.05]], 32), 'leather'); for (const q of [-1, 1]) put(o, geo.lathe([[0.519, q * 0.034 - 0.004], [0.526, q * 0.034 - 0.004], [0.526, q * 0.034 + 0.004], [0.519, q * 0.034 + 0.004]], 32), 'cream'); return o; };
+      belt(a, Math.PI / 2, Math.min(s.x, 1) * (this.g.id === 'pufferfish' ? 0.84 : 1.03), s.y * 1.04); const W = this.g.id === 'pufferfish' ? 0.8 : ball ? 0.93 : Math.min(s.x, 0.95) * 1.02, D = ball ? s.z * 0.93 : s.z * 1.06; belt(b, 0, W, D);
+      const buckle = (g, x, y, z, rx) => { const o = group(g, x, y, z); o.rotation.x = rx; for (const q of [-1, 1]) { put(o, geo.box(0.15, 0.026, 0.03, 0.009), 'brass', [0, q * 0.062, 0]); put(o, geo.box(0.026, 0.15, 0.03, 0.009), 'brass', [q * 0.062, 0, 0]); } put(o, geo.cyl(0.01, 0.01, 0.12, 6), 'gold', [0, 0, 0.012], [0, 0, Math.PI / 2]); }; buckle(a, 0, s.y * 0.545, 0, -Math.PI / 2); buckle(b, 0, 0, D * 0.53, 0); add(a, 1.8); add(b, 1.6);
     } else if (tool === 'pad') {
       // one cushion per sharp region, strapped on where it was put; animals without regions get the full set
       const R = this.g.h.regions, spots = R ? [[...R[region].at, R[region].r]] : (at.pads || [[0, 0.95, 0]]).map((q) => [...q, (at.padSize || 0.24) * 1.05]);

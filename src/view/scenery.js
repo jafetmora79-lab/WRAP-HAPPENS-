@@ -33,7 +33,7 @@ export class Scenery {
   }
   deck() {
     const d = group(this.root), plank = (x0, x1, z0, z1, y = DECK) => { const n = Math.max(1, Math.round((z1 - z0) / 0.4)), w = (z1 - z0) / n; for (let i = 0; i < n; i++) put(d, geo.box(x1 - x0, 0.1, w - 0.025, 0.015), i % 3 === 1 ? 'woodMid' : 'wood', [(x0 + x1) / 2, y - 0.05, z0 + (i + 0.5) * w]); };
-    plank(-6.75, 3.4, -4.2, -1.8); plank(-6.2, -4.15, -5.3, -4.2); plank(3.4, 5.35, -4.1, -1.8); plank(3.72, 4.42, -1.8, -0.72);
+    plank(-6.75, 3.4, -4.2, -1.8); plank(-6.2, -4.15, -5.3, -4.2); plank(3.4, 5.35, -4.1, -1.8); plank(4.12, 4.82, -1.8, -0.72);
     // skirting and legs
     put(d, geo.box(10.1, 0.22, 0.08, 0.02), 'woodDark', [-1.7, DECK - 0.2, -1.84]); put(d, geo.box(1.95, 0.22, 0.08, 0.02), 'woodDark', [4.37, DECK - 0.2, -1.84]);
     for (const x of [-6.5, -4, -1.5, 1, 3.3, 5.2]) for (const z of [-1.95, -4.0]) put(d, geo.box(0.18, 1.1, 0.18, 0.02), 'woodDark', [x, DECK - 0.62, z]);

@@ -92,7 +92,7 @@ test('loose movers can leave the desk without a rail and never with one', () => 
   }
 });
 test('presents never drift out of reach', () => {
-  for (const id of GIFT_IDS) { const s = quiet({ rail: 1 }); const g = arrive(s, id); arrive(s, 'cactus'); step(s, 90, () => { if (g.state === S.ACTIVE) assert.ok(g.x > -5.2 && g.x < 4 && g.z > -1 && g.z < 1.6, `${id} ${g.x} ${g.z}`); }); }
+  for (const id of GIFT_IDS) { const s = quiet({ rail: 1 }); const g = arrive(s, id); arrive(s, 'cactus'); step(s, 90, () => { if (g.state === S.ACTIVE) assert.ok(g.x > -5.2 && g.x < 4.12 && g.z > -1 && g.z < 2.1, `${id} ${g.x} ${g.z}`); }); }
 });
 test('goose and magnet hold the tape hostage; it always comes back', () => {
   for (const id of ['goose', 'magnet']) {

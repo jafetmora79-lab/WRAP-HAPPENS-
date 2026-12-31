@@ -21,8 +21,8 @@ export class Floor {
     const root = this.root = group(this.scene); this.mat0 = mat_(root, 0); this.machines = new Machines(root); this.fx = new Particles(root);
     this.tools = {};
     for (const id of Object.keys(TOOLS)) { const bin = group(root, TOOL_X[id], 0.1, TOOL_Z - 0.14); const box = toolBin(); bin.add(box); const m = shadows(TOOL_MODEL[id]()); m.position.set(0, 0.06, 0); bin.add(m); this.tools[id] = { id, bin, model: m, lift: 0, pulse: 0 }; }
-    const ts = tapeStand(); ts.position.set(TAPE_HOME.x, 0.1, TAPE_HOME.z - 0.1); root.add(ts); this.roll = shadows(tapeRoll()); this.roll.position.set(TAPE_HOME.x, 0.14, TAPE_HOME.z - 0.1); root.add(this.roll);
-    const bh = group(root, BOW_HOME.x, 0.1, BOW_HOME.z - 0.12); bh.add(toolBin()); this.bows = [0, 1, 3].map((p, i) => { const b = bowModel(p, 0.72); b.position.set((i - 1) * 0.15, 0.09 + (i === 1 ? 0.1 : 0), (i % 2) * 0.08); b.rotation.y = i; bh.add(b); return b; }); this.bowBin = bh;
+    const ts = tapeStand(); ts.position.set(TAPE_HOME.x, 0, TAPE_HOME.z); root.add(ts); this.roll = shadows(tapeRoll()); this.roll.position.set(TAPE_HOME.x, 0.04, TAPE_HOME.z); root.add(this.roll);
+    const bh = group(root, BOW_HOME.x, 0, BOW_HOME.z); bh.add(toolBin()); this.bows = [0, 1, 3].map((p, i) => { const b = bowModel(p, 0.72); b.position.set((i - 1) * 0.15, 0.09 + (i === 1 ? 0.1 : 0), (i % 2) * 0.08); b.rotation.y = i; bh.add(b); return b; }); this.bowBin = bh;
     this.stations = [0, 1].map((i) => new StationView(root, i));
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffdf94', transparent: true, opacity: 0, depthWrite: false, toneMapped: false })); this.ring.renderOrder = 2; root.add(this.ring);
     this.hand = group(root); this.hand.visible = false; this.ptr = new THREE.Vector3(0, 0.6, 1);
@@ -139,7 +139,7 @@ export class Floor {
     for (const [uid, v] of this.views) {
       const g = v.g; if (g.state === S.DISPATCHED || !sh.gifts.includes(g)) { v.dispose(); this.views.delete(uid); this.bubbles.get(uid)?.removeFromParent(); this.bubbles.delete(uid); continue; }
       const sv = g.station && this.stations[g.station.i], on = sv?.parcel && g.station.gift === g;
-      v.update(dt, on && !g.tween ? sv.fit(v.size) : null); if (on && !g.tween) { v.root.position.x += sv.pkg.position.x; v.root.position.y += sv.pkg.position.y; v.root.rotation.y += sv.pkg.rotation.y; } v.root.visible = v.root.visible && !(on && (sv.wrapped || (g.contained && sv.lid > 0.98)));
+      v.update(dt, on && !g.tween ? sv.fit(v.size, v.reach) : null); if (on && !g.tween) { v.root.position.x += sv.pkg.position.x; v.root.position.y += sv.pkg.position.y; v.root.rotation.y += sv.pkg.rotation.y; } v.root.visible = v.root.visible && !(on && (sv.wrapped || (g.contained && sv.lid > 0.98)));
       if (v.treat) v.treat.visible = !on && g.anim !== 'struggle' && g.state !== S.HELD;
       this.bubble(g, !this.quiet && !g.secured && (!g.def.tame || g.thaw > 0) && (g.state === S.ACTIVE || g.state === S.ON_STATION) && (hover === g || this.known(g.id) < 2 || g.thaw > 0));
     }
@@ -164,7 +164,7 @@ export class Floor {
     if (this.hand.visible) { const h = this.hand.position; h.x = damp(h.x, this.ptr.x, 24, dt); h.z = damp(h.z, this.ptr.z, 24, dt); h.y = damp(h.y, 0.62, 12, dt); this.hand.rotation.z = damp(this.hand.rotation.z, (this.ptr.x - h.x) * -1.2, 12, dt); }
   }
   tapeMotion(dt, sh) {
-    const r = this.roll, h = sh.tape.holder; let x = TAPE_HOME.x, y = 0.14, z = TAPE_HOME.z - 0.1, k = 9, spin = 0;
+    const r = this.roll, h = sh.tape.holder; let x = TAPE_HOME.x, y = 0.04, z = TAPE_HOME.z, k = 9, spin = 0;
     if (h) { const v = this.view(h); if (v) { v.mouth(V); x = V.x; y = V.y - 0.2; z = V.z; k = 26; } }
     else if (this.tapeHead) { ({ x, y, z } = this.tapeHead); y -= 0.12; k = 34; spin = this.stations.some((s) => s.hold.tape > 0.03) ? 1 : 0; }
     else { const st = sh.stations.find((s) => s.taping && !s.autoTape), p = st && this.stations[st.i].seam(st.tapes, this.stations[st.i].hold.from ? 1 - st.tapeT : st.tapeT, V); if (p) { x = p.x; y = p.y; z = p.z; k = 40; spin = 1; } }

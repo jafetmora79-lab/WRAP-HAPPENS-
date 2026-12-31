@@ -11,8 +11,26 @@ const memo = (key, make) => { if (!cache.has(key)) cache.set(key, make()); retur
 export function mat(name, o = {}) {
   return memo(`m:${name}:${JSON.stringify(o)}`, () => {
     const metal = { brass: 0.75, gold: 0.7, iron: 0.45, steel: 0.7 }[name] ?? 0;
-    return new THREE.MeshStandardMaterial({ color: PALETTE[name] ?? name, roughness: metal ? 0.42 : 0.82, metalness: metal, flatShading: true, ...o });
+    return painted(new THREE.MeshStandardMaterial({ color: PALETTE[name] ?? name, roughness: metal ? 0.42 : 0.78, metalness: metal, flatShading: true, ...o }));
   });
+}
+/** Hand-painted finish, so shapes built in code sit next to the sculpted models: every facet gets its own tone, brushed
+ *  unevenness, a cool dark underside and a warm worn edge wherever a corner is bevelled. Works in object space, no texture. */
+export function painted(material, k = 1) {
+  material.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPaint;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vPaint = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vPaint;
+      float ph(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float pn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(ph(i), ph(i + vec3(1,0,0)), f.x), mix(ph(i + vec3(0,1,0)), ph(i + vec3(1,1,0)), f.x), f.y), mix(mix(ph(i + vec3(0,0,1)), ph(i + vec3(1,0,1)), f.x), mix(ph(i + vec3(0,1,1)), ph(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      vec3 pN = normalize(cross(dFdx(vPaint), dFdy(vPaint)) + 1e-9), pA = abs(pN); float pM = max(pA.x, max(pA.y, pA.z));
+      float pT = (pn(vPaint * 5.0) - 0.5) * 0.26 + (pn(vPaint * vec3(34.0, 9.0, 34.0)) - 0.5) * 0.15 + (ph(floor(pN * 6.0 + 0.5) + 3.0) - 0.5) * 0.09;
+      float pE = smoothstep(0.97, 0.8, pM) * smoothstep(0.35, 0.7, pn(vPaint * 11.0)) * 0.13;
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0 + pT + pE) * mix(vec3(0.97, 0.98, 1.03), vec3(1.04, 1.0, 0.95), 0.5 + pT), ${k.toFixed(2)});`);
+  };
+  material.customProgramCacheKey = () => `painted${k}`;
+  return material;
 }
 /** Pulls a texture's saturation down, the job Kit.grade_node does in the source games. */
 export function grade(material, saturation) {
@@ -27,6 +45,10 @@ const geo = {
   cyl: (r0, r1, h, n = 12) => memo(`c${r0},${r1},${h},${n}`, () => new THREE.CylinderGeometry(r0, r1, h, n)),
   ball: (r, n = 1) => memo(`s${r},${n}`, () => new THREE.IcosahedronGeometry(r, n)),
   torus: (r, t, n = 6, m = 16, arc = Math.PI * 2) => memo(`t${r},${t},${n},${m},${arc}`, () => new THREE.TorusGeometry(r, t, n, m, arc)),
+  /** A turned shape: [radius, height] from bottom to top. */
+  lathe: (pts, n = 14) => memo(`l${pts},${n}`, () => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), n)),
+  /** A flat outline cut from a slab with soft edges. */
+  slab: (pts, d, b = 0.015) => memo(`e${pts},${d},${b}`, () => new THREE.ExtrudeGeometry(new THREE.Shape(pts.map((p) => new THREE.Vector2(...p))), { depth: d, bevelThickness: b, bevelSize: b, bevelSegments: 1, curveSegments: 3 }).translate(0, 0, -d / 2)),
   cone: (r, h, n = 8) => memo(`k${r},${h},${n}`, () => new THREE.ConeGeometry(r, h, n)),
 };
 export { geo };
@@ -93,7 +115,7 @@ export const paperTexture = (i) => memo(`paper${i}`, () => canvasTexture(256, 25
 }, { repeat: [1, 1] }));
 export const paperMat = (i) => memo(`pm${i}`, () => new THREE.MeshStandardMaterial({ map: paperTexture(i), roughness: 0.62, side: THREE.DoubleSide }));
 export const paperBack = () => memo('pback', () => new THREE.MeshStandardMaterial({ color: '#e9dcc0', roughness: 0.9, side: THREE.BackSide }));
-export const ribbonMat = (i) => memo(`rm${i}`, () => new THREE.MeshStandardMaterial({ color: PAPERS[i].ribbon, roughness: 0.42, side: THREE.DoubleSide, flatShading: true }));
+export const ribbonMat = (i) => memo(`rm${i}`, () => new THREE.MeshStandardMaterial({ color: PAPERS[i].ribbon, roughness: 0.66, envMapIntensity: 0.6, side: THREE.DoubleSide }));
 export const softDot = () => memo('dot', () => canvasTexture(64, 64, (x) => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }));
 /** Additive halo: cheap bloom. */
 export function halo(parent, color, size, pos, opacity = 0.5) {
@@ -104,9 +126,12 @@ export function blob(parent, r, opacity = 0.42) {
   const m = new THREE.Mesh(memo('blobg', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), new THREE.MeshBasicMaterial({ map: softDot(), color: '#1a0d06', transparent: true, opacity, depthWrite: false }));
   m.scale.setScalar(r * 2); m.renderOrder = 1; parent.add(m); return m;
 }
-export function eyes(parent, y, z, gap, r, angry = 0) {
+/** Cartoon eyes: flattened white, coloured iris, glint, and a heavy lid that carries the mood. */
+export function eyes(parent, y, z, gap, r, angry = 0, { lid, iris = '#c98a2b' } = {}) {
   for (const s of [-1, 1]) {
-    put(parent, geo.ball(r, 2), 'white', [s * gap, y, z]); put(parent, geo.ball(r * 0.5, 1), 'black', [s * gap * 0.92, y, z + r * 0.72]);
-    if (angry) put(parent, geo.box(r * 2.3, r * 0.6, r * 0.7, 0.01), 'black', [s * gap, y + r * 0.85, z + r * 0.4], [0, 0, -s * angry]);
+    const e = group(parent, s * gap, y, z); e.scale.z = 0.8; put(e, geo.ball(r, 3), 'white');
+    put(e, geo.ball(r * 0.62, 2), iris, [-s * r * 0.1, -r * 0.04, r * 0.52], [0, 0, 0], [1, 1, 0.92]); put(e, geo.ball(r * 0.38, 2), 'black', [-s * r * 0.13, -r * 0.04, r * 0.84], [0, 0, 0], [1, 1, 0.8]); put(e, geo.ball(r * 0.13, 1), glow('#fff6e0', 0.9), [-s * r * 0.13 + r * 0.16, r * 0.16, r * 1.08]);
+    if (lid) put(e, memo('eyelid', () => new THREE.SphereGeometry(1.1, 14, 5, 0, Math.PI * 2, 0, 1.25)), mat(lid, { side: THREE.DoubleSide }), [0, 0, 0], [0.3, 0, s * angry * 0.8], r);
+    if (angry) put(e, geo.slab([[-1.25 * r, 0], [1.1 * r, 0.12 * r], [1.2 * r, 0.5 * r], [-1.0 * r, 0.62 * r]].map(([x, q]) => [+(s * x).toFixed(3), +q.toFixed(3)])[s > 0 ? 'slice' : 'reverse'](), r * 0.4, r * 0.08), 'black', [0, r * 0.82, r * 0.62], [0, 0, s * angry * 0.8]);
   }
 }

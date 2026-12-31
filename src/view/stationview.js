@@ -26,11 +26,12 @@ export class StationView {
   /** Detaches the finished parcel so it can fly off while the station is already free. */
   release() { const p = this.pkg; this.pkg = group(this.root); const had = this.parcel; this.reset(); if (!had) { p.removeFromParent(); return null; } return p; }
   /** Packs the present down so nothing pokes through. Returns { scale, y, lie }. */
-  fit(size) {
-    const p = this.parcel; if (!p) return null; const { w, h, d } = this.dim, crate = p.crate, roll = p.wrap === 'roll', k = roll ? 1 : this.cover, m = crate ? 0.86 : p.wrap === 'tall' ? 0.78 : p.wrap === 'soft' ? 0.86 : 0.92, s = [size.x, size.y, size.z];
+  fit(size, reach = size) {
+    const p = this.parcel; if (!p) return null; const { w, h, d } = this.dim, crate = p.crate, roll = p.wrap === 'roll', k = roll ? 1 : this.cover, m = crate ? 0.86 : p.wrap === 'tall' ? 0.78 : p.wrap === 'soft' ? 0.86 : 0.9, s = roll || crate ? [size.x, size.y, size.z] : [reach.x, reach.y, reach.z];
     if (roll) return { scale: [Math.min(1, (d * 0.9) / s[0]), Math.min(1, (w * 0.97) / s[1]), Math.min(1, (d * 0.9) / s[2])], y: 0.03 + d / 2, lie: true };
-    if (crate) { const q = Math.min(1, (w * m) / s[0], (d * m) / s[2]); return { scale: [q, lerp(q, Math.min(q, (h * 0.92) / s[1]), this.lid), q], y: 0.06 + this.rise, lie: false }; }
-    const round = p.wrap === 'round' ? 1.03 : p.wrap === 'wide' ? 0.9 : p.wrap === 'box' ? 0.92 : 1; return { scale: [lerp(1, Math.min(1, (w * m * round) / s[0]), k), lerp(1, Math.min(1, (h * 0.93 * round) / s[1]), k), lerp(1, Math.min(1, (d * m * round) / s[2]), k)], y: 0.03, lie: false, tuck: k };
+    if (crate) { const q = Math.min(1, (w * m) / s[0], (d * m) / s[2]); return { scale: [q, lerp(q, Math.min(q, (h * (this.g.h.padded ? 0.6 : 0.92)) / s[1]), clamp(this.lid * 2.4, 0, 1)), q], y: 0.06 + this.rise, lie: false }; }
+    if (p.wrap === 'round') { const q = lerp(1, Math.min(1, (w * m) / s[0], (d * m) / s[2], (h * 0.88) / s[1], reach.ball ? (Math.min(w, d, h) * 0.88) / reach.ball : 1), k); return { scale: [q, q, q], y: 0.03 + k * h * 0.03, lie: false, tuck: k }; }
+    const round = p.wrap === 'wide' ? 0.9 : p.wrap === 'box' ? 0.94 : 1; return { scale: [lerp(1, Math.min(1, (w * m * round) / s[0]), k), lerp(1, Math.min(1, (h * 0.93 * round) / s[1]), k), lerp(1, Math.min(1, (d * m * round) / s[2]), k)], y: 0.03, lie: false, tuck: k };
   }
 
   // ---------------------------------------------------------------- questions from the hand
@@ -80,7 +81,7 @@ export class StationView {
     }
     p.base.visible = !p.crate && p.wrap !== 'roll' && this.open > 0.02; p.core.visible = this.wrapped; if (p.crate) p.crate.g.visible = true;
     // tape: laid strips, the one being pulled, and one on its way down
-    const k = st.taping ? Math.max(st.tapeT, h.tape) : h.tape; p.tapes.forEach((m, i) => (i < st.tapes ? m.grow(1) : i === st.tapes && (stage === 'tape' || st.taping) ? m.grow(Math.min(1, k), 0) : m.grow(0)));
+    const k = st.taping ? Math.max(st.tapeT, h.tape) : h.tape; p.tapes.forEach((m, i) => (i < st.tapes ? m.grow(1) : i === st.tapes && (stage === 'tape' || st.taping) ? m.grow(Math.min(1, k), !!h.from && !st.taping) : m.grow(0)));
     const b = st.bowed ? 1 : st.bowing ? st.bowT : 0; p.ribbons.forEach((r, i) => r.grow(clamp(b * 2.4 - i * 0.4, 0, 1))); p.bow.visible = b > 0.02; p.bow.scale.setScalar(1.05 * Math.max(0.01, easeOutBack(clamp(b * 1.3, 0, 1), 3)));
     this.pop = Math.max(0, this.pop - dt * 3.2); this.shiver -= dt; if (this.shiver < -2.4 - (g.uid % 5) * 0.4) this.shiver = 0.45; this.shake = Math.max(0, this.shake - dt * 1.7);
     // the box and its contents disagree: it climbs up to look over the edge, higher the angrier it gets

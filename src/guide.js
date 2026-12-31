@@ -24,11 +24,11 @@ export function next(sh, floor) {
     const g = st.gift, sv = floor.stations[st.i]; if (!g || g.tween || st.block > 0 || !sv.parcel || sv.open < 1) continue;
     const need = !g.secured && (sh.stage(st) !== 'lid' || !g.h.regions || g.bare.length) ? calm(sh, floor, g) : null; if (!g.secured && !(g.id === 'cat' && g.state === S.NEUTRALIZING)) { if (need) return need; continue; } if (g.state === S.NEUTRALIZING) continue;
     const torn = Object.keys(st.torn).find((k) => st.torn[k]);
-    if (torn && sv.tears[torn] && !sh.tape.holder) { const p = sv.tears[torn].getWorldPosition(V()); return drag('patch', line(V(TAPE_HOME.x, 0.34, TAPE_HOME.z - 0.1), p, 8, 0.2), { st, dwell: 0.6 }); }
+    if (torn && sv.tears[torn] && !sh.tape.holder) { const p = sv.tears[torn].getWorldPosition(V()); return drag('patch', line(V(TAPE_HOME.x, 0.24, TAPE_HOME.z), p, 8, 0.2), { st, dwell: 0.6 }); }
     const stage = sh.stage(st), id = sh.open(st).find((k) => !st.torn[k] && (sv.fresh[k] ?? 0) >= 1);
     if (id && !auto(st)) return drag(stage, sv.path(id), { st, id, card: isCard(id) });
-    if (stage === 'tape' && !st.taping && !auto(st, 'taper') && Object.values(st.flaps).every((f) => f.t > 0.9)) { if (sh.tape.holder) { first ??= calm(sh, floor, sh.tape.holder); continue; } const home = V(TAPE_HOME.x, 0.34, TAPE_HOME.z - 0.1), far = sv.seam(st.tapes, 0, V()).distanceTo(home) > sv.seam(st.tapes, 1, V()).distanceTo(home), u = (k) => sv.seam(st.tapes, far ? 1 - k : k, V()); return drag('tape', [...line(home, u(0), 6, 0.1), ...Array.from({ length: 9 }, (_, i) => u((i + 1) / 9))], { st }); }
-    if (stage === 'bow' && !st.bowing && !auto(st, 'bow')) return drag('bow', line(V(BOW_HOME.x, 0.28, BOW_HOME.z - 0.1), sv.bowSpot, 8, 0.15), { st });
+    if (stage === 'tape' && !st.taping && !auto(st, 'taper') && Object.values(st.flaps).every((f) => f.t > 0.9)) { if (sh.tape.holder) { first ??= calm(sh, floor, sh.tape.holder); continue; } const home = V(TAPE_HOME.x, 0.24, TAPE_HOME.z), far = sv.seam(st.tapes, 0, V()).distanceTo(home) > sv.seam(st.tapes, 1, V()).distanceTo(home), u = (k) => sv.seam(st.tapes, far ? 1 - k : k, V()); return drag('tape', [...line(home, u(0), 6, 0.1), ...Array.from({ length: 9 }, (_, i) => u((i + 1) / 9))], { st }); }
+    if (stage === 'bow' && !st.bowing && !auto(st, 'bow')) return drag('bow', line(V(BOW_HOME.x, 0.18, BOW_HOME.z), sv.bowSpot, 8, 0.15), { st });
   }
   if (first) return first;
   const free = sh.freeStation(), ready = sh.gifts.find((g) => g.state === S.SECURED && !g.tween); if (ready && free) return drag('place', line(grip(floor, ready), V(STATIONS[free.i].x, 0.55, STATIONS[free.i].z), 8, 0.25), { g: ready });

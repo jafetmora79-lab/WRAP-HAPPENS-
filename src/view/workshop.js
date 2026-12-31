@@ -166,12 +166,12 @@ export class Workshop {
     const shape = new THREE.Shape([[-0.42, -0.13], [0.05, -0.13], [0.05, -0.3], [0.45, 0], [0.05, 0.3], [0.05, 0.13], [-0.42, 0.13]].map((p) => new THREE.Vector2(...p)));
     this.arrowMat = new THREE.MeshBasicMaterial({ color: '#ffe2a0', transparent: true, opacity: 0.55, depthWrite: false });
     put(this.arrow, new THREE.ShapeGeometry(shape), this.arrowMat, [0.05, 0, 0], [-Math.PI / 2, 0, 0]); this.arrow.rotation.z = -0.2;
-    const sign = group(this.root, 5.15, 1.0, -0.55); sign.rotation.set(-0.12, -0.3, 0);
+    const sign = group(this.root, 5.55, 1.0, -0.55); sign.rotation.set(-0.12, -0.3, 0);
     put(sign, geo.box(1.25, 0.62, 0.08), 'woodDark'); put(sign, new THREE.PlaneGeometry(1.16, 0.54), new THREE.MeshStandardMaterial({ map: signTexture([['Outgoing', 0.36, 96], ['no returns', 0.72, 54, 700]], '#7c211d', '#f1e3c6'), roughness: 0.8 }), [0, 0, 0.045]);
     put(sign, geo.box(0.1, 3, 0.1), 'woodDark', [0.45, -1.6, -0.06]); put(sign, geo.box(0.1, 3, 0.1), 'woodDark', [-0.45, -1.6, -0.06]);
     shadows(sign);
     // dispatch lever
-    this.lever = group(this.root, 3.86, 0, -0.62); put(this.lever, geo.box(0.3, 0.16, 0.3), 'iron', [0, 0.05, 0]);
+    this.lever = group(this.root, 4.26, 0, -0.62); put(this.lever, geo.box(0.3, 0.16, 0.3), 'iron', [0, 0.05, 0]);
     this.leverArm = group(this.lever, 0, 0.1, 0); put(this.leverArm, geo.cyl(0.035, 0.035, 0.6, 7), 'brass', [0, 0.3, 0]); put(this.leverArm, geo.ball(0.11, 1), 'red', [0, 0.64, 0]); this.leverArm.rotation.z = 0.5; shadows(this.lever);
     this.leverPull = 0;
     // the sleigh that fills up behind the chute

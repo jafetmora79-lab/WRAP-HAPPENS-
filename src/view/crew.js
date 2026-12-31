@@ -32,7 +32,7 @@ export class Crew {
     this.loader = make('elf_female', { name: 'loader', seed: 31, scale: 0.97, red: '#e0a83a', green: '#2f7f86', pace: 1.08 }); this.press = make('elf', { name: 'press', seed: 44, scale: 1.05, red: '#3d6ea3', green: '#d8a53c', pace: 0.92 });
     this.helper = make('elf', { name: 'helper', seed: 57, scale: 0.98, red: '#2f7a4c', green: '#b8332b' });
     this.santa?.at(OUT[0], OUT[1], 0, FLOOR); this.setTheBoard();
-    this.boss?.at(-3.95, -2.2, 0); this.runner?.at(-4.6, -4.4, PI); this.wrapper?.at(COUNTER.x, -3.74, 0); this.loader?.at(2.5, -3.85, PI); this.press?.at(LINE.press + 0.62, -3.8, PI); this.helper?.at(4.05, -1.12, -PI / 2);
+    this.boss?.at(-3.95, -2.2, 0); this.runner?.at(-4.6, -4.4, PI); this.wrapper?.at(COUNTER.x, -3.74, 0); this.loader?.at(2.5, -3.85, PI); this.press?.at(LINE.press + 0.62, -3.8, PI); this.helper?.at(4.45, -1.12, -PI / 2);
     if (this.helper) this.pole();
     this.ready = true; this.scene(this.mode, this.data); this.staff(this.night, this.up || {});
     for (const a of this.all) { a.update(0.016); }
@@ -48,7 +48,7 @@ export class Crew {
     if (mode === 'menu' && this.mode === 'menu' && this.santa?.script) return;
     const was = this.mode; this.mode = mode; this.data = data; if (!this.ready) return; const s = this.santa; this.stop?.(); this.stop = null;
     for (const a of [this.runner, this.wrapper, this.loader, this.press, this.boss]) if (a && (!a.script || was === 'finale')) { if (was === 'finale') this.home(a); a.script = this.job(a); }
-    if (this.helper && was === 'finale') this.helper.at(4.05, -1.12, -PI / 2, DECK).strike('rest').script = null;
+    if (this.helper && was === 'finale') this.helper.at(4.45, -1.12, -PI / 2, DECK).strike('rest').script = null;
     if (!s) return; if (was === 'finale') this.key = null;
     if (mode === 'menu') { this.bare(s); this.free(s); s.at(...MENU_SPOT, 0, DECK).strike('rest'); s.script = this.santaMenu(s); this.set.doorWant = 0; }
     if (mode === 'work') { if (was === 'menu' || was === 'report' || was === 'finale') { s.script = this.santaLeaves(s); this.santaCd = 16; } }
@@ -177,7 +177,7 @@ export class Crew {
   }
   /** Acts out what the hired assistant has just done: the lever for a dispatch, the padded pole for paper, tape and bows. */
   assist(d) {
-    const a = this.helper; if (!a || a.off) return; const st = STATIONS[d.station]; if (d.act === 'ship') { a.stickT = 0; a.leverT = 0.9; a.looking = V(3.86, 0.4, -0.62); a.lookT = 0.9; } else { a.stickT = 0.75; a.stickAt = V(st.x + ({ L: -0.45, R: 0.45 }[d.side] ?? 0.1), 0.62, st.z + ({ F: 0.35, B: -0.35 }[d.side] ?? 0)); a.looking = a.stickAt; a.lookT = 0.8; }
+    const a = this.helper; if (!a || a.off) return; const st = STATIONS[d.station]; if (d.act === 'ship') { a.stickT = 0; a.leverT = 0.9; a.looking = V(4.26, 0.4, -0.62); a.lookT = 0.9; } else { a.stickT = 0.75; a.stickAt = V(st.x + ({ L: -0.45, R: 0.45 }[d.side] ?? 0.1), 0.62, st.z + ({ F: 0.35, B: -0.35 }[d.side] ?? 0)); a.looking = a.stickAt; a.lookT = 0.8; }
   }
   start(shift) { this.shift = shift; this.once = {}; this.pokes = []; this.sayT = 6; this.last = null; this.set.clearPile(); }
   update(dt) {

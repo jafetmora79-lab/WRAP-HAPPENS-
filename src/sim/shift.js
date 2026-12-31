@@ -80,7 +80,7 @@ export class Shift extends Emitter {
   clear(g, x, z) { const d = Math.hypot(x - g.x, z - g.z), n = Math.ceil(d / 0.14); for (let i = 1; i < n; i++) if (this.blocked(g, g.x + ((x - g.x) * i) / n, g.z + ((z - g.z) * i) / n)) return false; return true; }
   /** First corner of the shortest way round everything (flood fill from the goal over a coarse grid), or null. */
   route(g, x, z) {
-    const C = 0.16, NX = 58, NZ = 18, X0 = -5.6, Z0 = -0.9, id = (px, pz) => Math.round((px - X0) / C) + Math.round((pz - Z0) / C) * NX, at = (i) => ({ x: X0 + (i % NX) * C, z: Z0 + Math.floor(i / NX) * C }), from = id(g.x, g.z), free = new Int8Array(NX * NZ), seen = new Int16Array(NX * NZ).fill(-1), q = [id(x, z)]; seen[q[0]] = q[0];
+    const C = 0.16, NX = 61, NZ = 20, X0 = -5.6, Z0 = -0.9, id = (px, pz) => Math.round((px - X0) / C) + Math.round((pz - Z0) / C) * NX, at = (i) => ({ x: X0 + (i % NX) * C, z: Z0 + Math.floor(i / NX) * C }), from = id(g.x, g.z), free = new Int8Array(NX * NZ), seen = new Int16Array(NX * NZ).fill(-1), q = [id(x, z)]; seen[q[0]] = q[0];
     const open = (i) => { if (!free[i]) { const p = at(i); free[i] = i === from || !this.blocked(g, p.x, p.z) ? 1 : 2; } return free[i] === 1; };
     for (let h = 0; h < q.length && seen[from] < 0; h++) { const i = q[h], cx = i % NX, cz = Math.floor(i / NX); for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const a = cx + dx, b = cz + dz, n = a + b * NX; if (a < 0 || b < 0 || a >= NX || b >= NZ || seen[n] >= 0 || !open(n)) continue; if (dx && dz && !(open(cx + b * NX) && open(a + cz * NX))) continue; seen[n] = i; q.push(n); } }
     if (seen[from] < 0) return null; let i = from, best = at(seen[from]); for (let n = 0; n < 40 && seen[i] !== i; n++) { i = seen[i]; const p = at(i); if (n > 1 && !this.clear(g, p.x, p.z)) break; best = p; } return best;
@@ -278,7 +278,7 @@ export class Shift extends Emitter {
     if (g.tween || !g.to(S.ESCAPING)) return;
     this.countEscape(g); g.want = null; g.vx = g.vz = g.vy = 0;
     if (this.tape.holder === g) this.returnTape();
-    const out = g.x > 0.4 ? { x: Math.min(g.x + 0.6, 3), z: 3.4 } : { x: g.x - 0.4, z: 3.4 };
+    const out = g.x > 0.4 ? { x: Math.min(g.x + 0.6, 3.4), z: 3.9 } : { x: g.x - 0.4, z: 3.9 };
     this.emit('leftDesk', { gift: g });
     g.moveTo(out.x, out.z, 1.2, 0.8, () => {
       g.to(S.QUEUED); g.anim = 'idle'; g.x = BELT.x0; g.z = BELT.z; g.y = BELT.y; g.slot = -1; g.age = 0; g.b = {};

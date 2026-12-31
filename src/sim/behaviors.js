@@ -237,8 +237,8 @@ const goose = {
       b.goal ??= w.farFrom(g, near ? w.cursor : g); if (!b.goal || steer(g, w, b.goal.x, b.goal.z, p.speed * (near ? 1.75 : 0.8), dt, near ? 'run' : 'walk')) b.goal = null; return;
     }
     if ((b.plan -= dt * g.speed) <= 0 && !w.tape.holder && !w.level('taper') && !w.tape.held) {
-      g.pose.alert = 1; const r = steer(g, w, TAPE_HOME.x, FRONT + g.r + 0.06, p.speed, dt);
-      if (r === true || dist(g, { x: TAPE_HOME.x, z: FRONT + g.r }) < 0.35) { stop(g); g.anim = 'reach'; faceTo(g, TAPE_HOME); b.reach = (b.reach || 0) + dt; if (b.reach > 0.35) { b.reach = 0; g.pose.alert = 0; b.goal = null; w.takeTape(g); w.emit('steal', { gift: g }); } }
+      g.pose.alert = 1; const r = steer(g, w, TAPE_HOME.x, TAPE_HOME.z - 0.28 - g.r, p.speed, dt);
+      if (r === true || dist(g, { x: TAPE_HOME.x, z: TAPE_HOME.z - 0.22 - g.r }) < 0.35) { stop(g); g.anim = 'reach'; faceTo(g, TAPE_HOME); b.reach = (b.reach || 0) + dt; if (b.reach > 0.35) { b.reach = 0; g.pose.alert = 0; b.goal = null; w.takeTape(g); w.emit('steal', { gift: g }); } }
       else if (r === 'stuck') b.plan = 1.2;
       return;
     }
@@ -252,7 +252,7 @@ const raccoon = {
     const p = g.def.params, b = g.b; if (tempted(g, dt, w)) return; if (b.plan > 0 && spooked(g, dt, w)) return;
     b.plan -= dt * g.speed;
     if (b.plan > 0) { b.mt = (b.mt ?? 0.5) - dt; if (b.mt > 0) { stop(g); g.anim = 'look'; return; } b.goal ??= w.landing(g, 0.6, 1.4); if (!b.goal || steer(g, w, b.goal.x, b.goal.z, 0.6, dt)) { b.goal = null; b.mt = w.rng.range(0.8, 2); } return; }
-    const st = w.stations.find((s) => s.gift && s.gift.secured && s.tapes > 0 && !s.carried), goal = st ? w.beside(st, g) : { x: 3.25, z: CHUTE.z + 0.6 };
+    const st = w.stations.find((s) => s.gift && s.gift.secured && s.tapes > 0 && !s.carried), goal = st ? w.beside(st, g) : { x: 3.6, z: CHUTE.z + 0.6 };
     if (dist(g, goal) > 0.22) { b.open = 0; if (steer(g, w, goal.x, goal.z, p.speed, dt) === 'stuck' && ++b.tried > 4) { b.tried = 0; b.plan = 2; } return; }
     stop(g); b.open = (b.open || 0) + dt * g.speed; g.pose.alert = 1; g.anim = 'reach'; faceTo(g, st ? STATIONS[st.i] : CHUTE);
     if (!b.told) { b.told = true; w.emit('warn', { gift: g, kind: 'untie' }); }

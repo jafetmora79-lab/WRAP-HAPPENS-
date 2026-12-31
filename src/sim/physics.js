@@ -9,12 +9,12 @@ const REST = 0.004, SHELF_FRONT = -0.88;
 /** Fixed equipment for a set of upgrades. box: {x,z,hx,hz,rot}, circle: {x,z,r}. `top` is its height: things above it pass over. */
 export function fixtures(up) {
   const box = (name, x, z, hx, hz, top = 0.5, rot = 0) => ({ name, x, z, hx, hz, top, rot, c: Math.cos(rot), s: Math.sin(rot) }), disc = (name, x, z, r, top = 0.5) => ({ name, x, z, r, top });
-  const f = [box('shelf', 0.33, (BENCH.z0 + SHELF_FRONT) / 2, 3.4, (SHELF_FRONT - BENCH.z0) / 2, 0.45), box('tape', TAPE_HOME.x, TAPE_HOME.z + 0.02, 0.27, 0.22, 0.6), box('bows', BOW_HOME.x, BOW_HOME.z, 0.3, 0.26, 0.5), box('conveyor', (BELT.x0 + BENCH.x0) / 2, BELT.z, (BENCH.x0 - BELT.x0) / 2 + 0.04, 0.66, 0.4)];
+  const f = [box('shelf', (BENCH.x0 + BENCH.x1) / 2, (BENCH.z0 + SHELF_FRONT) / 2, (BENCH.x1 - BENCH.x0) / 2 + 0.01, (SHELF_FRONT - BENCH.z0) / 2, 0.45), box('tape', TAPE_HOME.x, TAPE_HOME.z, 0.27, 0.22, 0.5), box('bows', BOW_HOME.x, BOW_HOME.z, 0.3, 0.26, 0.5), box('conveyor', (BELT.x0 + BENCH.x0) / 2, BELT.z, (BENCH.x0 - BELT.x0) / 2 + 0.04, 0.66, 0.4)];
   for (const [id, x] of Object.entries(TOOL_X)) f.push(box(`bin:${id}`, x, -1.12, 0.29, 0.28, 0.45));
   if (up.wrapper) for (const s of [-1, 1]) f.push(box('wrapper', STATIONS[0].x + s * 1.16, STATIONS[0].z - 0.86, 0.1, 0.12, 1.6));
   if (up.taper) f.push(disc('taper', STATIONS[0].x + 1.1, STATIONS[0].z - 0.72, 0.2, 1));
   if (up.snacks) f.push(disc('snacks', -2.98, 1.52, 0.25, 0.6));
-  if (up.quality) f.push(disc('quality', 3.55, 1.38, 0.16, 0.8));
+  if (up.quality) f.push(disc('quality', 3.92, 1.86, 0.16, 0.8));
   if (up.brake) f.push(box('brake', -3.62, BELT.z - 0.8, 0.18, 0.14, 0.6));
   return f;
 }

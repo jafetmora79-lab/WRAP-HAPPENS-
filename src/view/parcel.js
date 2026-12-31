@@ -29,7 +29,7 @@ export class Panel {
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
     cols.forEach((c, j) => { let s = 0; for (let i = 0; i <= this.rows; i++) { uv[(i * nc + j) * 2] = s * 1.05; uv[(i * nc + j) * 2 + 1] = c.u * 1.05; s += c.seg[Math.min(i, this.rows - 1)][0]; } });
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    for (let i = 0; i < this.rows; i++) for (let j = 0; j < nc - 1; j++) { const a = i * nc + j, q = flip ? [a, a + nc + 1, a + 1, a, a + nc, a + nc + 1] : [a, a + 1, a + nc + 1, a, a + nc + 1, a + nc]; idx.push(...q); if (i >= this.rows - 2) edge.push(...q); }
+    for (let i = 0; i < this.rows; i++) for (let j = 0; j < nc - 1; j++) { const a = i * nc + j, q = flip ? [a, a + nc + 1, a + 1, a, a + nc, a + nc + 1] : [a, a + 1, a + nc + 1, a, a + nc + 1, a + nc]; idx.push(...q); if (i >= this.rows - 3) edge.push(...q); }
     g.setIndex(idx); this.root = group(parent);
     this.a = new THREE.Mesh(g, frontMat(pattern)); this.b = new THREE.Mesh(g, back);
     const e = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) e.setAttribute(k, g.attributes[k]); e.setIndex(edge); this.edge = new THREE.Mesh(e, edgeMat()); this.edge.renderOrder = 4;
@@ -93,17 +93,22 @@ export class Twist {
   dispose() { this.g.dispose(); this.edge.geometry.dispose(); this.edge.material.dispose(); }
 }
 
-/** Ribbon or tape along a list of [point, across] pairs; `grow(k)` shows the first part of it. */
+/** Ribbon or tape along a list of [point, across, normal]; `grow(k)` shows the first part of it. Tape gets pinked ends. */
 export class Band {
-  constructor(parent, pts, width, material, lift = 0) {
-    const n = pts.length, pos = [], idx = [], uv = []; this.n = n - 1; pts.forEach(([p, a, nrm], i) => { for (const s of [-1, 1]) { pos.push(p.x + a.x * s * width / 2 + (nrm?.x || 0) * lift, p.y + a.y * s * width / 2 + (nrm?.y || 0) * lift, p.z + a.z * s * width / 2 + (nrm?.z || 0) * lift); uv.push(i / n, s); } if (i < n - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2); });
+  constructor(parent, pts, width, material, lift = 0, pinked = false) {
+    const n = pts.length, pos = [], idx = [], uv = [], add = (p, a, nrm, s, u) => { const w = (s * width) / 2; pos.push(p.x + a.x * w + (nrm?.x || 0) * lift, p.y + a.y * w + (nrm?.y || 0) * lift, p.z + a.z * w + (nrm?.z || 0) * lift); uv.push(u / width, (s + 1) / 2); };
+    let run = 0; this.n = n - 1; this.tip = 0; const us = pts.map(([p], i) => (run += i ? p.distanceTo(pts[i - 1][0]) : 0));
+    pts.forEach(([p, a, nrm], i) => { for (const s of [-1, 1]) add(p, a, nrm, s, us[i]); if (i < n - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2); });
+    if (pinked) { this.tip = 12; const ends = [0, 1].map((e) => { const [p, a, nrm] = pts[e ? n - 1 : 0], q = pts[e ? n - 2 : 1][0], dir = p.clone().sub(q).normalize(), out = []; for (let t = 0; t < 4; t++) { const s = -1 + t * 0.5, k = pos.length / 3, u = us[e ? n - 1 : 0]; add(p, a, nrm, s, u); add(p, a, nrm, s + 0.5, u); add(p.clone().addScaledVector(dir, width * 0.2), a, nrm, s + 0.25, u + (e ? 1 : -1) * width * 0.2); out.push(k, k + 1, k + 2); } return out; }); idx.unshift(...ends[0]); idx.push(...ends[1]); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
     this.m = put(parent, g, material); this.m.receiveShadow = true; this.grow(0);
   }
-  grow(k, from = 0) { this.m.visible = k > 0.01; const a = Math.floor(from * this.n), b = Math.ceil(clamp(k, 0, 1) * this.n); this.m.geometry.setDrawRange(a * 6, Math.max(0, b - a) * 6); }
+  /** back: it is being laid from the far end. */
+  grow(k, back = false) { this.m.visible = k > 0.01; const q = Math.ceil(clamp(k, 0, 1) * this.n) * 6, all = this.n * 6; this.m.geometry.setDrawRange(back ? this.tip + all - q : 0, this.tip + q + (q >= all ? this.tip : 0)); }
 }
 const V = (x, y, z) => new THREE.Vector3(x, y, z), X = V(1, 0, 0), Z = V(0, 0, 1);
-const tapeMat = () => (tapeMat.m ??= new THREE.MeshStandardMaterial({ color: '#f7ecd2', transparent: true, opacity: 0.82, roughness: 0.22, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+/** Festive paper tape: cream with a fine candy stripe and a clean border, thin enough to take the light like paper. */
+const tapeMat = () => (tapeMat.m ??= new THREE.MeshStandardMaterial({ map: canvasTexture(128, 128, (x) => { x.fillStyle = '#fbf0d6'; x.fillRect(0, 0, 128, 128); x.fillStyle = '#c23a30'; for (let k = -1; k < 5; k++) { x.beginPath(); x.moveTo(k * 32, 104); x.lineTo(k * 32 + 13, 104); x.lineTo(k * 32 + 45, 24); x.lineTo(k * 32 + 32, 24); x.fill(); } x.fillStyle = '#e0b45c'; x.fillRect(0, 8, 128, 6); x.fillRect(0, 114, 128, 6); }, { repeat: [1, 1] }), roughness: 0.5, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
 /** Densifies a polyline so bands bend smoothly over it. */
 const dense = (pts, step = 0.05) => { const out = [pts[0]]; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step)); for (let k = 1; k <= n; k++) out.push([lerp(a[0], b[0], k / n), lerp(a[1], b[1], k / n)]); } return out; };
 const at = (pts, y) => { for (let i = 1; i < pts.length; i++) if (pts[i][1] >= y) { const a = pts[i - 1], b = pts[i]; return b[1] - a[1] < 1e-6 ? b[0] : lerp(a[0], b[0], (y - a[1]) / (b[1] - a[1])); } return pts[pts.length - 1][0]; };
@@ -114,7 +119,7 @@ const outline = (shape, w, h) => {
   return [[w, 0], [w, h], [0, h]];
 };
 /** Height profiles [radius share, height share] for upright parcels. */
-const TALL = [[0.68, 0], [0.76, 0.3], [0.72, 0.4], [1, 0.54], [1, 0.76], [0.56, 0.88]], NECK = [[0.56, 0.88], [0.3, 0.955], [0.1, 1], [0.13, 1.06], [0.3, 1.16]];
+const TALL = [[0.74, 0], [0.86, 0.28], [0.88, 0.4], [1, 0.54], [1, 0.76], [0.56, 0.88]], NECK = [[0.56, 0.88], [0.3, 0.955], [0.1, 1], [0.13, 1.06], [0.3, 1.16]];
 
 /** Something soft and seated: a wide lap, a pinched neck, a round head. */
 const SOFT = [[0.84, 0], [0.97, 0.1], [1, 0.26], [0.92, 0.42], [0.7, 0.53], [0.76, 0.66], [0.72, 0.78], [0.56, 0.88]];
@@ -125,11 +130,11 @@ const lap = (a, y) => { const f = Math.max(0, 1 - y / 0.36), q = f * f * (3 - 2 
 export function buildParcel(parent, h, scale, pattern, { giant = 1 } = {}) {
   const [w, H, d] = h.fit.map((v) => v * scale), root = group(parent), paper = frontMat(pattern), rib = ribbonMat(pattern), out = { root, panels: {}, tapes: [], seams: [], ribbons: [], dim: { w: w * 2, h: H, d: d * 2 }, wrap: h.wrap };
   const base = out.base = put(root, new THREE.PlaneGeometry(1, 1), back.clone(), [0, 0.008, 0], [-PI / 2, 0, 0]); base.material.side = THREE.DoubleSide; base.receiveShadow = true;
-  const tape = (pts) => { out.seams.push(pts.map((q) => q[0])); out.tapes.push(new Band(root, pts, 0.12, tapeMat(), 0.016)); }, ribbon = (pts, wd = 0.11) => out.ribbons.push(new Band(root, pts, wd, rib, 0.012));
+  const tape = (pts) => { out.seams.push(pts.map((q) => q[0])); out.tapes.push(new Band(root, pts, 0.09, tapeMat(), 0.004, true)); }, ribbon = (pts, wd = 0.11) => out.ribbons.push(new Band(root, pts, wd, rib, 0.012));
 
   const extrude = (shape, ids) => {
     const E = 0.012, half = outline(shape, w, H), sil = (e) => { const o = outline(shape, w + e, H + e); o[0][1] = 0; return o; }, lat = 5;
-    base.scale.set(w * 2, d * 2, 1);
+    base.scale.set(half[0][0] * 2, d * 2, 1); const zb = d * 0.3;                       // ribbons cross a little toward the player
     // sides follow the silhouette up and over, past the middle by a finger
     for (const [id, s, e] of [[ids[0], -1, 0.004], [ids[1], 1, 0.012]]) {
       const o = sil(e), pts = o.map(([x, y]) => [x - o[0][0], y]); pts.push([-o[0][0] - 0.07, H + e]);
@@ -144,11 +149,11 @@ export function buildParcel(parent, h, scale, pattern, { giant = 1 } = {}) {
         return { x: xAt(0), xAt, z: s * (d + 0.02), dx: 0, dz: s, pts: [[0, 0], [0, top + 0.02], [-tuck, top + 0.026]], u: k * w };
       }), { pattern, rest: s > 0 ? [0.1, 0.5] : [0.2, 0.8] });
     }
-    const E2 = 0.02, top = dense(sil(E2)), over = [...top.map(([x, y]) => [V(-x, y, 0), Z, V(-0.4, 0.8, 0)]), ...top.slice(0, -1).reverse().map(([x, y]) => [V(x, y, 0), Z, V(0.4, 0.8, 0)])];
-    ribbon(over); const fr = dense([[d + E2 + 0.006, 0], [d + E2 + 0.006, H + E2], [0, H + E2]]); ribbon([...fr.map(([z, y]) => [V(0, y, z), X, V(0, 0.8, 0.5)]), ...fr.slice(0, -1).reverse().map(([z, y]) => [V(0, y, -z), X, V(0, 0.8, -0.5)])].map(([p, a, n]) => [p, a.clone().multiplyScalar(-1), n]));
-    for (let i = 0; i < giant; i++) { const z = i ? d * 0.45 : 0, line = over.filter(([p]) => p.y > H * 0.72 && Math.abs(p.x) < w * 0.92); tape(line.map(([p, a, n]) => [p.clone().setZ(z).setY(p.y + 0.012), a, n])); }
+    const E2 = 0.02, top = dense(sil(E2)), over = [...top.map(([x, y]) => [V(-x, y, zb), Z, V(-0.4, 0.8, 0)]), ...top.slice(0, -1).reverse().map(([x, y]) => [V(x, y, zb), Z, V(0.4, 0.8, 0)])];
+    ribbon(over); const fr = dense([[d + E2 + 0.016, 0], [d + E2 + 0.016, H + E2], [0, H + E2]]); ribbon([...fr.map(([z, y]) => [V(0, y, z), X, V(0, 0.8, 0.5)]), ...fr.slice(0, -1).reverse().map(([z, y]) => [V(0, y, -z), X, V(0, 0.8, -0.5)])].map(([p, a, n]) => [p, a.clone().multiplyScalar(-1), n]));
+    for (let i = 0; i < giant; i++) { const y = H * [0.62, 0.34, 0.8][i % 3], x = at(half, y) * 0.84; tape(Array.from({ length: 19 }, (_, k) => [V(lerp(-x, x, k / 18), y, d + 0.023), V(0, 1, 0), V(0, 0, 1)])); }     // one level strip across the front flap
     const shp = new THREE.Shape(); half.forEach(([x, y], i) => shp[i ? 'lineTo' : 'moveTo'](x * 0.99, y * 0.985)); [...half].reverse().forEach(([x, y]) => shp.lineTo(-x * 0.99, y * 0.985));
-    const g = new THREE.ExtrudeGeometry(shp, { depth: d * 1.98, bevelEnabled: false }).translate(0, 0.004, -d * 0.99); out.core = put(root, g, paper); out.bowAt = V(0, H + 0.03, 0);
+    const g = new THREE.ExtrudeGeometry(shp, { depth: d * 1.98, bevelEnabled: false }).translate(0, 0.004, -d * 0.99); out.core = put(root, g, paper); out.bowAt = V(0, H + 0.03, zb); out.bowTilt = 0.04;
   };
   /** columns round an upright axis. n: 2 = ellipse, large = rectangle */
   const radial = (prof, sectors, n, { rest, pleat = 0, close = 0, swell = () => 1 } = {}) => {
@@ -173,31 +178,31 @@ export function buildParcel(parent, h, scale, pattern, { giant = 1 } = {}) {
     const full = [...prof, [0.12, 1.02], [0.15, 1.07], [0.4, 1.24]], o = 0.1;
     radial(full, [0, 1, 2, 3].map((i) => [`G${i}`, [0, PI / 2, PI, -PI / 2][i] - PI / 4 - o, [0, PI / 2, PI, -PI / 2][i] + PI / 4 + o, 9, 0.004 + i * 0.004]), 2, { rest: [0.12, 0.62], pleat: 0.055 });
     for (let i = 0; i < 3; i++) ribbon(out.ring(H * (1.015 + i * 0.022), 0.03 - i * 0.002), 0.05);
-    for (let i = 0; i < giant; i++) tape(out.ring(H * (0.8 - i * 0.16), 0.02, PI / 2 + 0.95, PI / 2 - 0.95, 20)); out.bowAt = V(0, H * 1.035, d * 0.17); out.bowTilt = 0.7;
+    for (let i = 0; i < giant; i++) tape(out.ring(H * (0.66 - i * 0.2), 0.018, PI / 2 + 0.95, PI / 2 - 0.95, 20)); out.bowAt = V(0, H * 1.035, d * 0.17); out.bowTilt = 0.7;
   } else if (h.wrap === 'tall') {
     radial(TALL, [['L', PI / 2 - 0.1, (3 * PI) / 2 + 0.1, 13, 0.004], ['R', -PI / 2 - 0.1, PI / 2 + 0.1, 13, 0.012], ['T', 0, 2 * PI, 25, 0.012, NECK]], 2.4, { rest: [0.16, 0.7], close: 1 });
-    out.panels.T.rest = [0.75, 0.25]; out.panels.T.late = true; ribbon(out.ring(H * 0.6, 0.026), 0.1); ribbon(out.ring(H * 0.99, 0.05), 0.07);
-    for (let i = 0; i < giant; i++) { const a = PI / 2 + i * 0.5; tape(out.line(a, H * 0.82, H * 0.12, 0.026)); } out.bowAt = V(0, H * 0.99, d * 0.2); out.bowTilt = 0.75;
+    out.panels.T.rest = [0.75, 0.25]; out.panels.T.late = true; ribbon(out.ring(H * 0.635, 0.02), 0.1); ribbon(out.ring(H * 0.99, 0.05), 0.07);
+    for (let i = 0; i < giant; i++) tape(out.ring(H * [0.735, 0.3, 0.46][i % 3], 0.02, PI / 2 + 0.85, PI / 2 - 0.85, 24)); out.bowAt = V(0, H * 0.99, d * 0.2); out.bowTilt = 0.75;
   } else if (h.wrap === 'soft') {
     radial(SOFT, [['L', PI / 2 - 0.1, (3 * PI) / 2 + 0.1, 25, 0.004], ['R', -PI / 2 - 0.1, PI / 2 + 0.1, 25, 0.014], ['T', 0, 2 * PI, 25, 0.012, NECK]], 2.2, { rest: [0.14, 0.62], close: 1, swell: lap });
     out.panels.T.rest = [0.75, 0.25]; out.panels.T.late = true; ribbon(out.ring(H * 0.54, 0.03, 0, 2 * PI, 48), 0.1); ribbon(out.ring(H * 0.99, 0.05), 0.06);
-    for (let i = 0; i < giant; i++) tape(out.line(PI / 2 + i * 0.45, H * 0.8, H * 0.1, 0.03)); out.bowAt = V(0, H * 0.53, d * 0.74 + 0.05); out.bowTilt = 1.35;
+    for (let i = 0; i < giant; i++) tape(out.ring(H * [0.3, 0.7, 0.18][i % 3], 0.024, PI / 2 + 1.0, PI / 2 - 1.0, 28)); out.bowAt = V(0, H * 0.53, d * 0.74 + 0.05); out.bowTilt = 1.35;
   } else if (h.wrap === 'crate') {
     out.crate = crate(root, w, H, d, h); for (const s of ['cL', 'cR', 'cF', 'cB']) out.panels[s] = new Card(root, s, w, H, d, s === 'cF' || s === 'cB' ? 0.018 : 0);
     const e = 0.03, prof = [[1 + e / w, 0], [1 + e / w, 1.05], [0.04, 1.06]];
     radial(prof, [['L', PI / 2 - 0.06, (3 * PI) / 2 + 0.06, 25, 0.004], ['R', -PI / 2 - 0.06, PI / 2 + 0.06, 25, 0.014]], 26, { rest: [0.1, 0.42] }); out.panels.L.late = out.panels.R.late = true;
     const y = H * 1.05 + 0.04, W = w * (1 + e / w) + 0.026, D = d * (1 + e / w) + 0.026, side = (A) => dense([[A, 0], [A, y], [0, y]]);
     const loop = (A, f, a) => { const s = side(A); return [...s.map(([r, q]) => [f(-r, q), a, V(0, 0.6, 0)]), ...s.slice(0, -1).reverse().map(([r, q]) => [f(r, q), a, V(0, 0.6, 0)])]; };
-    ribbon(loop(W, (r, q) => V(r, q, 0), Z)); ribbon(loop(D, (r, q) => V(0, q, r), V(-1, 0, 0)));
-    for (let i = 0; i < giant; i++) tape(dense([[D - 0.02, H * 0.3], [D - 0.02, y - 0.006], [-D * 0.6, y - 0.006]]).map(([z, q]) => [V(i * 0.24, q + 0.004, z + 0.004), V(1, 0, 0), V(0, 0.6, 0.4)]).reverse()); out.bowAt = V(0, y + 0.012, 0);
+    const zb = D * 0.3; ribbon(loop(W, (r, q) => V(r, q, zb), Z)); ribbon(loop(D, (r, q) => V(0, q, r), V(-1, 0, 0)));
+    for (let i = 0; i < giant; i++) { const q = H * [0.6, 0.3, 0.82][i % 3]; tape(Array.from({ length: 19 }, (_, k) => [V(lerp(-W * 0.62, W * 0.62, k / 18), q, D - 0.004), V(0, 1, 0), V(0, 0, 1)])); } out.bowAt = V(0, y + 0.012, zb); out.bowTilt = 0.04;
   } else {
     // roll: the sheet lies toward the player and goes once and a bit round the tube
-    const rad = d, turns = 1.12, pts = [[0, 0]], N = 18; for (let i = 1; i <= N; i++) { const a = (i / N) * turns * 2 * PI, r = rad + 0.004 + (i / N) * 0.008; pts.push([Math.sin(a) * r, r - Math.cos(a) * r]); }
+    const rad = d, turns = 1.3, pts = [[0, 0]], N = 18; for (let i = 1; i <= N; i++) { const a = (i / N) * turns * 2 * PI, r = rad + 0.004 + (i / N) * 0.008; pts.push([Math.sin(a) * r, r - Math.cos(a) * r]); }
     out.panels.O = new Panel(root, Array.from({ length: 5 }, (_, j) => { const x = (j / 4 - 0.5) * 2 * w; return { x, z: 0, dx: 0, dz: 1, pts, u: x }; }), { pattern, rest: [0.05, 0.28] });
     out.panels.TL = new Twist(root, -1, w, rad, pattern); out.panels.TR = new Twist(root, 1, w, rad, pattern); out.panels.TL.late = out.panels.TR.late = true; base.scale.set(w * 2, 0.1, 1);
     const ring = (x, r) => Array.from({ length: 31 }, (_, i) => { const a = (i / 30) * 2 * PI; return [V(x, rad + 0.012 + Math.sin(a) * r, Math.cos(a) * r), X, V(0, Math.sin(a), Math.cos(a))]; });
     ribbon(ring(0, rad + 0.018)); ribbon(ring(-w - 0.055, 0.055), 0.06); ribbon(ring(w + 0.055, 0.055), 0.06);
-    for (let i = 0; i < giant; i++) tape(Array.from({ length: 17 }, (_, k) => [V(lerp(-w * 0.86, w * 0.86, k / 16), 2 * rad + 0.034 - i * 0.02, i * 0.12), Z, V(0, 0, 0)]));
+    for (let i = 0; i < giant; i++) { const a = turns * 2 * PI - i * 0.5, r = rad + 0.02; tape(Array.from({ length: 19 }, (_, k) => [V(lerp(-w * 0.86, w * 0.86, k / 18), r - Math.cos(a) * r, Math.sin(a) * r), V(0, Math.sin(a), Math.cos(a)), V(0, -Math.cos(a), Math.sin(a))])); }
     out.core = put(root, geo.cyl(rad * 0.97, rad * 0.97, w * 1.98, 16), paper, [0, rad + 0.01, 0], [0, 0, PI / 2]); out.bowAt = V(0, 2 * rad + 0.03, 0);
   }
   out.core.visible = false; out.core.castShadow = true;
