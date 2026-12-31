@@ -104,4 +104,4 @@ Plays the game in Chromium with a real mouse, including every night of the campa
 
 ## Credits
 
-Creature, staff and decoration models were made with Meshy. Workshop pieces come from the author's own projects Timberlane and Second-Hand; `public/assets/environment/MANIFEST.json` lists every file's origin. Fonts: Sansita Swashed and Alegreya Sans (SIL Open Font License). Built with Three.js and Vite.
+Creature, staff and decoration models were made with Meshy. Workshop pieces come from the author's own projects Timberlane and Second-Hand; `public/assets/environment/MANIFEST.json` lists every file's origin. Interface artwork is drawn by `npm run ui-art` (`tools/ui-art.mjs`). Fonts: Lilita One, Alegreya Sans, Caveat Brush and Old Standard TT (SIL Open Font License). Built with Three.js and Vite.

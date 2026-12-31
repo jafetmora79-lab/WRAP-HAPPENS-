@@ -61,7 +61,7 @@ const blocks = LETTERS.map(block);
 save('logo.svg', svg(1560, 1000, `<g filter="url(#cast)"><g filter="url(#satin)">${bowBehind}</g>${blocks.map((b) => b.back).join('')}${blocks.map((b) => b.face).join('')}</g><g filter="url(#cast2)"><g filter="url(#satin)">${bow}</g></g>`,
   grain('paper', 0.26) + grain('red', 0.5) + grain('satin', 0.34, 0.2)
   + `<filter id="cast" x="-5%" y="-5%" width="110%" height="112%"><feDropShadow dx="4" dy="14" stdDeviation="9" flood-color="#0b0302" flood-opacity=".75"/></filter><filter id="cast2" x="-5%" y="-5%" width="110%" height="115%"><feDropShadow dx="6" dy="12" stdDeviation="7" flood-color="#1c0503" flood-opacity=".6"/></filter>`
-  + lin('face', 0, 0, 0.25, 1, [0, '#fbe9c6'], [1, '#eccf9b']) + lin('dark', 0, 0, 0, 1, [0, '#2c0307'], [1, '#6a0b13']) + lin('under', 0, 0, 1, 1, [0, '#a5131d'], [1, '#4f070d'])
+  + lin('face', 0, 0, 0.25, 1, [0, '#f6dfb2'], [1, '#e2be84']) + lin('dark', 0, 0, 0, 1, [0, '#2c0307'], [1, '#6a0b13']) + lin('under', 0, 0, 1, 1, [0, '#a5131d'], [1, '#4f070d'])
   + lin('tail', 0, 0, 1, 0, [0, '#8c0f18'], [.3, '#c41f29'], [.62, '#b01721'], [1, '#d6303a']) + lin('drop', 0, 0, 0, 1, [0, '#8f0f18'], [1, '#c01c26']) + lin('band', 0, 0, 1, 0, [0, '#a4131d'], [.3, '#cf2731'], [.8, '#bb1a24'], [1, '#7c0c14'])
   + lin('loopL', 0, 0, 1, .5, [0, '#b91a24'], [.45, '#d9343d'], [1, '#96101a']) + lin('loopR', 0, 0, 1, .4, [0, '#a3131d'], [.5, '#d42d37'], [1, '#a8141e']) + lin('loopB', 0, 0, 1, 0, [0, '#c5222c'], [.55, '#b51822'], [1, '#7f0d15']) + lin('knot', 0, 0, 1, 0, [0, '#a8141e'], [.45, '#d8343d'], [1, '#8d0f18']), '0 -14 1560 1014'));
 
@@ -73,7 +73,7 @@ function tag(name, { face, side, print, dark, pressed, faded }) {
   save(name, svg(W, H, `<g filter="url(#p)"><path d="${path(o.map(([a, b]) => [a, b + t]))}" fill="${side}"/><path d="${path(o)}" fill="url(#g)"/><path d="${path(o)}" fill="none" stroke="#fff" stroke-width="3" opacity=".22"/><path d="${path(inset)}" fill="none" stroke="${print}" stroke-width="5" stroke-linejoin="round" ${faded ? 'stroke-dasharray="14 9"' : ''} opacity="${faded ? .5 : .92}"/></g>`, grain('p', dark ? 0.42 : 0.2) + lin('g', 0, 0, 0, 1, [0, mix(face, '#ffffff', .07)], [1, mix(face, '#000000', .09)])));
 }
 tag('tag-red.svg', { face: '#b0151f', side: '#5e0910', print: '#f7e2b8', dark: 1 }); tag('tag-red-pressed.svg', { face: '#96101a', side: '#4c060c', print: '#f0d8aa', dark: 1, pressed: 1 });
-tag('tag-cream.svg', { face: CREAM, side: '#a98250', print: '#2f6b49' }); tag('tag-cream-pressed.svg', { face: '#e3ca9b', side: '#967040', print: '#2f6b49', pressed: 1 });
+tag('tag-cream.svg', { face: '#ecd2a0', side: '#a98250', print: '#2f6b49' }); tag('tag-cream-pressed.svg', { face: '#d9bc88', side: '#8a6234', print: '#2f6b49', pressed: 1 });
 tag('tag-green.svg', { face: '#1f5a3b', side: '#0d2b1b', print: '#f1dcae', dark: 1 }); tag('tag-green-pressed.svg', { face: '#194a31', side: '#0b2417', print: '#f1dcae', dark: 1, pressed: 1 });
 tag('tag-disabled.svg', { face: '#cdbb98', side: '#8d7a59', print: '#8d7a59', faded: 1 });
 
