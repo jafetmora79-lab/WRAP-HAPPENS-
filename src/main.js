@@ -71,7 +71,7 @@ class Game {
   afterSummary() { if (this.save.completed && !this.wasDone && !this.result.endless) { this.wasDone = true; this.finale(); } else this.shop(); }
   /** Christmas morning: everyone on the deck for a few seconds, then Santa's evaluation. Any click or key skips it. */
   finale() {
-    this.mode = 'finale'; this.ui.stopHud(); this.demo(this.save.up); this.staff(5, this.save.up); this.workshop.crew.scene('finale'); this.stage.go('finale', true); this.audio.play('quota'); this.party = 8; this.wait = 8;
+    this.mode = 'finale'; this.ui.stopHud(); this.demo({}); this.floor.machines.sync({}); this.staff(5, this.save.up); this.workshop.crew.scene('finale'); this.stage.go('finale', true); this.audio.play('quota'); this.party = 8; this.wait = 8;
     this.ui.finale(() => { this.wait = 0; });
   }
   verdict() { this.mode = 'final'; this.ui.final(this.save); }

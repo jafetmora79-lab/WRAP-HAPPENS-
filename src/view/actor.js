@@ -115,7 +115,7 @@ export class Actor {
 
   update(dt) {
     this.t += dt; this.poseT += dt; this.moved = 0;
-    if (this.script) { const r = this.script.next(dt); if (r.done) this.script = null; }
+    const now = this.script; if (now && now.next(dt).done && this.script === now) this.script = null;   // a script may hand over to another as it ends
     const n = this.now, sn = this.snap, to = (v, g, k) => (sn ? g : damp(v, g, k, dt)), diff = Math.atan2(Math.sin((this.goal ?? this.yaw) - this.yaw), Math.cos((this.goal ?? this.yaw) - this.yaw)), spin = clamp(diff * 6, -3.6, 3.6) * dt;
     this.yaw += Math.abs(spin) > Math.abs(diff) ? diff : spin; this.root.rotation.y = this.yaw;
     const turning = Math.abs(diff) > 0.12 && !this.moved, w = this.w, speed = this.moved / Math.max(dt, 1e-4); n.walk = to(n.walk, this.moved > 0 ? 1 : turning ? 0.45 : 0, 9);

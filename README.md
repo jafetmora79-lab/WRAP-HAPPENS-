@@ -2,7 +2,7 @@
 
 You are the new elf. The presents do not want to be wrapped. Calm each one down, wrap it by hand, tape it, add a bow and throw it down the chute before the bell rings. Five nights until Christmas.
 
-![An angry cat on the bench](docs/screenshots/02-first-shift.jpg)
+![The workshop on the first night](docs/screenshots/02-first-shift.jpg)
 
 ## Run it
 

@@ -121,8 +121,9 @@ export class Crew {
   }
   /** A short pose on top of whatever somebody is doing; skipped while hands or feet are busy. */
   over(a, pose, s, look) {
-    if (!a || a.off) return; if (look) { a.looking = look; a.lookT = s; } if (a.load || a.reach.both || a.reach.R || a.moved || !a.script || a.held) return; const back = a.script, was = a.pose, crossed = a === this.boss && (pose === 'crossed' || pose === 'face' || pose === 'point' || pose === 'thumb'); if (crossed) a.props.forEach((p) => (p.obj.visible = false)); a.held = true;
-    a.script = (function* () { yield* a.act(pose, s); a.strike(was); a.held = false; if (crossed) a.props.forEach((p) => (p.obj.visible = true)); yield* back; })();
+    if (!a || a.off) return; if (look) { a.looking = look; a.lookT = s; } if (a.load || a.reach.both || a.reach.R || a.moved || !a.script || a.script === a.held) return; const back = a.script, was = a.pose, crossed = a === this.boss && (pose === 'crossed' || pose === 'face' || pose === 'point' || pose === 'thumb'); if (crossed) a.props.forEach((p) => (p.obj.visible = false)); 
+    // the interrupted script is put back whole: delegating to it with yield* would swallow one time step
+    a.script = a.held = (function* () { yield* a.act(pose, s); a.strike(was); if (crossed) a.props.forEach((p) => (p.obj.visible = true)); a.script = back; })();
   }
 
   // ------------------------------------------------------------ Santa
@@ -153,7 +154,7 @@ export class Crew {
   }
   finale() {
     const cast = [[this.santa, 2.95, -2.3, 0.05], [this.boss, 1.45, -2.25, 0.25], [this.runner, 2.05, -2.95, 0.1], [this.wrapper, 3.95, -2.45, -0.1], [this.loader, 0.65, -2.65, 0.3], [this.press, 4.3, -3.2, -0.15], [this.helper, -0.1, -2.35, 0.35]];
-    for (const [a, x, z, yaw] of cast) { if (!a || (a === this.helper && !this.level)) continue; this.tidy(a); a.held = false; a.root.visible = true; a.off = false; a.at(x, z, yaw, DECK); this.bare(a); a.release(); a.script = this.party(a); }
+    for (const [a, x, z, yaw] of cast) { if (!a || (a === this.helper && !this.level)) continue; this.tidy(a); a.root.visible = true; a.off = false; a.at(x, z, yaw, DECK); this.bare(a); a.release(); a.script = this.party(a); }
     this.stop = () => this.staff(this.night, this.up);
   }
   *party(a) {
