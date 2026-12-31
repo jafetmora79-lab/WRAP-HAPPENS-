@@ -53,8 +53,9 @@ export class Input {
     const wanted = (k) => (sh.stations.some((st) => st.gift && !st.taping && !st.bowing && !st.ribboning && sh.stage(st) === k) ? -0.55 : 0.1);
     sphere(BOW_HOME.x, 0.18, BOW_HOME.z, 0.4, { k: 'bow' }, wanted('bow')); sphere(RIBBON_HOME.x, 0.2, RIBBON_HOME.z, 0.34, { k: 'ribbon' }, wanted('ribbon')); if (!sh.tape.holder) sphere(TAPE_HOME.x, 0.24, TAPE_HOME.z, 0.4, { k: 'tape' }, wanted('tape'));
     if (sh.level('brake')) sphere(-3.62, 0.45, BELT.z - 0.8, 0.42, { k: 'brake' }, -0.1);
-    // folded paper can be pulled open again, as long as nothing else is there to take hold of
-    if (!best && !this.tool) for (const st of sh.stations) { const ids = sh.undoable(st), hit = ids.length ? f.stations[st.i].pick(this.ray, ids, this.screen, 0) : null; if (hit) offer({ k: 'fold', st, id: hit.id, hit }, 0.9); }
+    // folded paper can be pulled open again: whatever lies behind it is out of reach, whatever stands in front of it is not
+    const vague = !best || best.k === 'tool' || (best.k === 'gift' && best.g.station) || (best.k === 'flap' && best.hit.d === undefined);
+    if (vague && !this.tool && !filter) for (const st of sh.stations) { const ids = sh.undoable(st), hit = ids.length ? f.stations[st.i].pick(this.ray, ids, this.screen, 0) : null; if (!hit || (best?.k === 'gift' && best.g.station !== st)) continue; const front = this.ray.intersectObject(f.view(st.gift).body, true)[0]; if (!front || front.distance > hit.d) return { k: 'fold', st, id: hit.id, hit }; }
     return best;
   }
   target() { if (!this.tool) return this.pick(); const loose = (t) => t.k === 'gift' && !t.g.secured, fits = this.shift.gifts.find((g) => g.method === this.tool && g.onBench && !g.tween && g.h.regions && this.region(g, 46));
@@ -95,7 +96,7 @@ export class Input {
       const g = t.g; if (g.thaw) { f.float(f.above(g), 'Crack the ice first', 'bad'); f.sound('deny'); return; }
       if (sh.grab(g, g.station ? null : this.spotAt(g, p))) { p.kind = 'gift'; this.held = g; f.busy = true; } else p.kind = 'none';
     } else if (t.k === 'flap') { const sv = f.stations[t.st.i]; p.kind = 'flap'; p.st = t.st; p.gift = t.st.gift; p.hold = { ...t.hit, t: t.st.flaps[t.id].t }; sv.hold.side = t.id; sv.hold.both = sh.level('double') && !t.st.torn[OPPOSITE[t.id]] && sh.open(t.st).includes(OPPOSITE[t.id]) ? OPPOSITE[t.id] : null; sv.hold.t = p.hold.t; f.sound('grab'); }
-    else if (t.k === 'fold') { const sv = f.stations[t.st.i]; p.kind = 'fold'; p.st = t.st; p.gift = t.st.gift; p.hold = { ...t.hit, t: 1 }; sv.hold.side = t.id; sv.hold.both = null; sv.hold.t = 1; p.slack = 1 - sv.track(p.hold, this.m.x, this.m.y, this.screen); f.sound('grab'); }
+    else if (t.k === 'fold') { const sv = f.stations[t.st.i]; p.kind = 'fold'; p.st = t.st; p.gift = t.st.gift; p.hold = { ...t.hit, t: 1 }; sv.hold.side = t.id; sv.hold.both = null; sv.hold.t = 1; p.hold.o = { x: p.x, y: p.y }; f.sound('grab'); }
     else if (t.k === 'parcel') { p.kind = 'parcel'; p.st = t.st; f.sound('grab'); }
     else if (t.k === 'tape') { p.kind = 'tape'; sh.tape.held = true; f.sound('grab'); }
     else if (t.k === 'ribbon') { p.kind = 'ribbon'; f.setHand('ribbon'); f.sound('ribbon'); }
@@ -131,7 +132,7 @@ export class Input {
   /** The same path backwards: the fold follows the pointer open, and stays open once it is well past the middle. */
   openFold(p, dt) {
     const sh = this.shift, sv = this.floor.stations[p.st.i], h = sv.hold; if (p.st.gift !== p.gift || !sh.undoable(p.st).includes(p.hold.id)) { this.letGo(p); return; }
-    const step = dt * 6; p.hold.t += clamp(clamp(sv.track(p.hold, this.m.x, this.m.y, this.screen) + p.slack, 0, 1) - p.hold.t, -step, step); h.t = p.hold.t; const mark = Math.floor(h.t * 5); if (mark !== p.mark) { p.mark = mark; this.floor.sound('rustle'); }
+    const step = dt * 6; p.hold.t += clamp(sv.opening(p.hold, this.m.x, this.m.y, this.screen) - p.hold.t, -step, step); h.t = p.hold.t; const mark = Math.floor(h.t * 5); if (mark !== p.mark) { p.mark = mark; this.floor.sound('rustle'); }
     if (h.t < 0.3) { const t = h.t; this.letGo(p); sh.unfold(p.st, p.hold.id, t); }
   }
   pullTape(p, dt) {

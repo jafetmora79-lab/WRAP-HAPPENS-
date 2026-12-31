@@ -53,6 +53,11 @@ export class StationView {
     for (let k = -6; k <= 9; k++) { const t = clamp(t0 + k * 0.022, 0, 1), s = screen(this.world(q.point(hold.row, hold.col, t, A))), e = Math.hypot(s.x - x, s.y - y) + Math.abs(k) * 0.05; if (e < d - 0.01) { d = e; best = t; } }
     return best;
   }
+  /** Folded paper being opened: one pull back toward where its free edge used to lie. 1 is shut, 0 is flat. */
+  opening(hold, x, y, screen) {
+    const q = this.parcel?.panels[hold.id]; if (!q) return 1; const [row, col] = q.grips[0], a = { ...screen(this.world(q.point(row, col, 1, new THREE.Vector3()))) }, b = screen(this.world(q.point(row, col, 0, new THREE.Vector3()))), dx = b.x - a.x, dy = b.y - a.y, L = Math.max(90, Math.hypot(dx, dy)), k = Math.hypot(dx, dy) || 1;
+    return clamp(1 - ((x - hold.o.x) * dx + (y - hold.o.y) * dy) / k / Math.min(L, 200), 0, 1);
+  }
   /** A point of a tape seam in the world: `u` along it, `v` across it, in units of half a strip. */
   seam(i, u = 0.5, v = 0, out = new THREE.Vector3()) { const s = this.parcel?.seams[Math.min(i, this.parcel.seams.length - 1)]; return s ? this.world(out.copy(s.a).lerp(s.b, u).addScaledVector(s.across, v * 0.13)) : null; }
   /** Where the tape roll is while a strip is being pressed down, and which way it is rolling. */

@@ -29,9 +29,12 @@ Everything is done by grabbing and dragging. Clicking only pokes things: it crac
 | --- | --- |
 | Use a tool, give a treat | Drag it from its bin onto the present. A clicked tool stays in the hand |
 | Move a present | Drag it. Mind where you hold a cactus or a crab |
-| Fold | Grab the edge of one sheet or box flap and pull it across. One pull, one flap |
-| Tape | Drag the roll along the whole seam, let go to cut. On a tear it makes a patch |
-| Bow | Drag one onto the taped parcel |
+| Pull paper | Grab the loose edge of the roll behind the mat and pull it toward you, up to the marks. Click another roll to change the pattern |
+| Cut | Slide the brass cutter right across the sheet. Too short? Pull another |
+| Fold | Grab the edge of one sheet or box flap and pull it across. One pull, one flap. Pull it back to open it again |
+| Tape | Drag a short strip over the paper's edge so it holds both sides, let go to cut. On a tear it makes a patch |
+| Ribbon | Drag it from its spool right across the parcel |
+| Bow | Drag one onto the ribbon |
 | Ship | Pick the parcel up and carry or throw it into the chute |
 | Let go of everything | Right click |
 | Pause | Esc, or the button. Losing focus pauses too |
@@ -41,14 +44,19 @@ Everything is done by grabbing and dragging. Clicking only pokes things: it crac
 - Fifteen troublesome presents in five families, each with its own behaviour and countermeasure, and one teddy bear that simply behaves
 ![Every present, wrapped](docs/screenshots/shapes.jpg)
 
-- Eight ways to wrap: boxes, a soft seated shape, gathered round parcels, rolls with twisted ends, tall shapes, wedges, strips, and cardboard boxes for anything with legs
+- Four ways to wrap, each from one continuous sheet cut to the present's real size: boxed with triangular end folds, gathered into a pleated neck, rolled with twisted ends, and cardboard boxes for anything with legs. Rigid presents are never squeezed to fit
+- Every parcel is graded, Poor to Perfect, on measuring, coverage, folds, tape, damage and ribbon. The grade sets the pay, never whether it ships
 - A solid bench: presents roll, bump, get swatted and walk round each other
 - Five nights, a lesson on the first four presents, and an endless shift afterwards
 - A workshop that is staffed: Santa drops in to inspect, a supervisor keeps a list, elves carry toys from the shelf to the line and presents to the sack, a toy train circles the tree
-- Nineteen upgrades that appear on the bench (one of them is an elf you can hire), six modifiers, workshop events, combos
+- Twenty-three upgrades that appear on the bench (one of them is an elf you can hire), six modifiers, workshop events, combos
 - Santa's Naughty List, with a turning 3D view of everything you have met
 - Synthesised sound and music, volume controls, three quality levels, a reduced motion switch
 - A versioned save, written after each shift and purchase. Refreshing during a shift banks nothing
+
+## Adding paper patterns
+
+Six patterns are drawn in code. To replace one, put a square, tileable WebP (1024 or 2048) in `public/assets/textures/wrapping/` under its name and rebuild: `north_pole midnight_delivery evergreen candy_factory santas_workshop golden_christmas`. A missing file simply keeps the drawn pattern. The cream reverse and cut edges are added by the game.
 
 ## Adding models
 
