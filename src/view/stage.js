@@ -23,7 +23,7 @@ export class Stage {
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.45, 60);
     this.pos = new THREE.Vector3(...VIEWS.menu.pos); this.look = new THREE.Vector3(...VIEWS.menu.look); this.fov = VIEWS.menu.fov;
     this.open = false; this.view = 'menu'; this.shake = 0; this.t = 0; this.sway = { x: 0, y: 0 }; this.motion = true; this.quality = 'high';
-    addEventListener('resize', () => this.resize()); this.resize();
+    addEventListener('resize', () => this.resize()); addEventListener('orientationchange', () => setTimeout(() => this.resize(), 350)); this.resize();
   }
   setQuality(q) {
     this.quality = q; const r = this.renderer;
@@ -38,7 +38,7 @@ export class Stage {
   /** Keeps the whole bench in frame on narrow windows by widening the vertical angle. */
   fovFor(v) {
     const d = Math.hypot(v.pos[1] - v.look[1], v.pos[2] - v.look[2]), need = THREE.MathUtils.radToDeg(2 * Math.atan(v.half / this.camera.aspect / d));
-    return Math.min(74, Math.max(v.fov, need));
+    return Math.min(74, Math.max(v === VIEWS.work && innerHeight <= 500 ? 41 : v.fov, need));      // on a phone the bench gets the whole picture
   }
   update(dt, mouse) {
     this.t += dt; const v = VIEWS[this.view], k = this.view === 'work' ? 4 : 2.2;

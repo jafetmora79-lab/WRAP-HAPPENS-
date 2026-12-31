@@ -17,11 +17,14 @@ export const hasModel = (id) => ready.has(id);
 export const modelIds = () => [...ready.keys()].filter((id) => MODELS[id]);
 export const model = (id) => ready.get(id);
 
+/** Bytes of model that have arrived so far, for the loading screen. */
+export const traffic = { bytes: 0 };
 async function fetchGltf(url) {
   const res = await fetch(url);
   // dev servers answer unknown paths with index.html, so check that this really is a GLB
   if (!res.ok) throw new Error(`${res.status}`);
-  const buf = await res.arrayBuffer();
+  let blob = res; if (res.body) blob = new Response(res.body.pipeThrough(new TransformStream({ transform(c, out) { traffic.bytes += c.byteLength; out.enqueue(c); } })));
+  const buf = await blob.arrayBuffer();
   if (new DataView(buf).getUint32(0, true) !== 0x46546c67) throw new Error('not a GLB');
   return loader.parseAsync(buf, '');
 }

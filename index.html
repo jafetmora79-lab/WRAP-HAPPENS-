@@ -2,14 +2,34 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Wrap Happens!</title>
   <meta name="description" content="Five nights until Christmas. Fifteen presents that refuse to be wrapped.">
   <link rel="icon" href="./favicon.svg">
+  <link rel="apple-touch-icon" href="./icon-180.png">
+  <link rel="manifest" href="./app.webmanifest">
+  <meta name="theme-color" content="#1a1210">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <!-- The loading screen stands on its own, so it is there before any script or stylesheet is. -->
+  <style>
+    html { background: #14402a; }
+    #load { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.6vmin; overflow: hidden; color: #f8e3b8; text-align: center; user-select: none; will-change: transform; box-shadow: 0 0 40px #000a;
+      background: radial-gradient(ellipse at 50% 42%, #2f7a4c88, transparent 62%), radial-gradient(circle, #e9c98a 0 5px, transparent 6px) 0 0 / 84px 84px, radial-gradient(circle, #e9c98a99 0 2px, transparent 3px) 42px 42px / 84px 84px, linear-gradient(90deg, #0d2d1c, #1b5033 14%, #17472d 50%, #1b5033 86%, #0d2d1c); }
+    #load img { width: min(74vw, 88vh, 620px); aspect-ratio: 1560 / 1014; animation: sway 3.4s ease-in-out infinite; transform-origin: 50% 0; filter: drop-shadow(0 12px 14px #0008); } @keyframes sway { 0%, 100% { transform: rotate(-1.2deg); } 50% { transform: rotate(1.2deg); } }
+    #load b { padding: .5em 1.3em .55em; font: 400 clamp(15px, 3.4vmin, 27px)/1 'Lilita One', 'Arial Black', sans-serif; letter-spacing: .03em; color: #fff3d5; background: linear-gradient(#c42a36, #96131e); clip-path: polygon(0 0, 100% 0, calc(100% - .7em) 50%, 100% 100%, 0 100%, .7em 50%); }
+    #load .bar { width: min(56vw, 400px); height: 20px; padding: 3px; border-radius: 20px; background: #0a2115; box-shadow: 0 0 0 3px #d9a441, 0 5px 10px #0007; } #load .bar span { display: block; height: 100%; overflow: hidden; border-radius: 20px; }
+    #load .bar i { display: block; height: 100%; border-radius: 20px; background: repeating-linear-gradient(-45deg, #c42a36 0 11px, #f8ecd2 11px 22px); transform: translateX(-94%); transition: transform .5s ease-out; animation: creep 9s ease-out; } @keyframes creep { from { transform: translateX(-98%); } }
+    #load p { margin: 0; padding: .3em 1em; border-radius: 2em; background: #14402a; font: 400 clamp(15px, 3.1vmin, 23px)/1.1 'Caveat Brush', cursive; min-height: 1.1em; }
+    @media (prefers-reduced-motion: reduce) { #load img { animation: none; } }
+  </style>
 </head>
 <body>
+  <div id="load" role="status"><img src="/assets/ui/logo.svg" alt="Wrap Happens!"><b>Made for the Meshy Tournament</b><div class="bar"><span><i></i></span></div><p>Waking the elves</p></div>
   <canvas id="game" aria-label="Wrapping workshop"></canvas>
   <div id="ui"></div>
+  <div id="turn"><div><i class="phone"></i><b>Turn your phone sideways</b><p>The workbench is wide. Everything waits for you.</p></div></div>
   <!-- GitHub Pages set to "Deploy from a branch" serves this unbuilt page: go to the built copy. Does nothing in a real build. -->
   <script>if (location.hostname.endsWith('github.io') && !document.querySelector('script[type=module]')) location.replace('./play/');</script>
   <script type="module" src="/src/main.js"></script>

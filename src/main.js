@@ -4,7 +4,7 @@ import { Stage } from './view/stage.js';
 import { Workshop } from './view/workshop.js';
 import { Hero } from './view/hero.js';
 import { Snap } from './view/snap.js';
-import { loadModel, onModel, hasModel } from './view/assets.js';
+import { loadModel, onModel, hasModel, traffic } from './view/assets.js';
 import { makeModel } from './view/giftview.js';
 import { upgradeModel } from './view/props.js';
 import { MODELS } from './config/models.js';
@@ -27,6 +27,7 @@ const idle = () => new Promise((ok) => (window.requestIdleCallback ? requestIdle
 /** The night a present first turns up: the early ones are fetched first. */
 const order = (id) => { const g = Object.values(GIFTS).find((q) => q.model === id), n = NIGHTS.findIndex((q) => g && q.unlocks.includes(g.id)); return n < 0 ? 9 : n; };
 
+const OPENING = 5e6;                                           // about how many bytes of models the title needs
 class Game {
   constructor() {
     this.settings = Save.loadSettings(); this.save = Save.load(); this.mode = 'menu';
@@ -34,22 +35,40 @@ class Game {
     this.floor = new Floor(this.stage, this.workshop, this.audio, this.snap); this.floor.known = (id) => (this.save?.gifts[id]?.wrapped || 0) + (this.shift?.stats.wrapped[id] || 0);
     this.input = new Input(this.stage.renderer.domElement, this.stage, this.floor);
     this.ui = this.floor.ui = new UI(document.getElementById('ui'), {
-      settings: this.settings, setting: () => this.applySettings(), sound: (n) => this.audio.play(n), menu: () => (this.shift ? this.wipe(() => this.menu()) : this.menu()), newGame: () => this.wipe(() => this.newGame()), cont: () => this.wipe(() => this.cont()), endless: () => this.wipe(() => this.play({ endless: true })), list: (from) => this.list(from), display: (id, c) => this.display(id, c), cheer: () => { const q = this.show; if (q) { q.boost = Math.min(15, (q.boost || 0) + 9); q.vy = Math.min(0.8, Math.max(0, q.vy || 0) + 0.6); } },
+      settings: this.settings, setting: () => this.applySettings(), sound: (n) => this.audio.play(n), menu: () => (this.shift ? this.wipe(() => this.menu()) : this.menu()), newGame: () => this.sideways() ?? this.wipe(() => this.newGame()), cont: () => this.sideways() ?? this.wipe(() => this.cont()), endless: () => this.wipe(() => this.play({ endless: true })), list: (from) => this.list(from), display: (id, c) => this.display(id, c), cheer: () => { const q = this.show; if (q) { q.boost = Math.min(15, (q.boost || 0) + 9); q.vy = Math.min(0.8, Math.max(0, q.vy || 0) + 0.6); } },
       finish: () => this.shift?.finish(), pause: () => this.pause(), resume: () => this.resume(), skip: () => this.endLesson(true), afterSummary: () => this.afterSummary(), buy: (id) => this.buy(id), nextNight: () => this.wipe(() => this.nextNight()), preview: (id, c) => this.preview(id, c), shopEndless: () => this.shop(),
     });
     this.workshop.crew.onSay = (text, at) => this.ui.say(text, () => this.floor.screen(at()));
     this.applySettings();
-    addEventListener('pointerdown', () => this.audio.unlock()); addEventListener('keydown', (e) => { this.audio.unlock(); if (e.key === 'Escape' && !e.repeat && !document.querySelector('dialog[open]')) { if (this.mode === 'play') this.pause(); else if (this.mode === 'paused' && this.ui.shown === 'pause') this.resume(); } });
+    for (const k of ['pointerdown', 'pointerup', 'click']) addEventListener(k, () => this.audio.unlock()); this.phone(); addEventListener('keydown', (e) => { this.audio.unlock(); if (e.key === 'Escape' && !e.repeat && !document.querySelector('dialog[open]')) { if (this.mode === 'play') this.pause(); else if (this.mode === 'paused' && this.ui.shown === 'pause') this.resume(); } });
     addEventListener('blur', () => this.mode === 'play' && !this.keepRunning && this.pause()); document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode === 'play') this.pause(); this.audio.hold(document.hidden); });
     onModel((id) => { this.snap.forget(`gift:${id}`); this.snap.forget(`dark:${id}`); clearTimeout(this.refresh); });
     this.stage.hero = new Hero(this.stage); this.boot();
     this.stage.go('menu', true); this.menu(); this.last = performance.now(); requestAnimationFrame((t) => this.loop(t));
   }
+  /** Phones: the bench is wide, so it is played sideways. Upright, the shift waits behind a card that says so. */
+  phone() {
+    const up = matchMedia('(orientation: portrait) and (pointer: coarse), (orientation: portrait) and (max-width: 600px)'), look = () => { if (up.matches && this.mode === 'play') this.pause(); }; up.addEventListener('change', look); this.upright = up;
+    document.getElementById('turn').onclick = () => this.sideways(); for (const k of ['gesturestart', 'dblclick']) addEventListener(k, (e) => e.preventDefault());
+  }
+  /** Where the browser allows it, takes the whole screen and turns it; everywhere else the player turns the phone. */
+  sideways() {
+    if (!matchMedia('(pointer: coarse)').matches) return; const d = document.documentElement, turn = () => screen.orientation?.lock?.('landscape')?.catch?.(() => {});
+    if (document.fullscreenElement || !d.requestFullscreen) turn(); else d.requestFullscreen({ navigationUI: 'hide' }).then(turn, () => {});
+  }
+  /** A phone that cannot keep up gets a simpler picture. */
+  pace(real) {
+    if (this.mode !== 'play' || real > 0.5 || !matchMedia('(pointer: coarse)').matches) return; this.slow = (this.slow || 0) + (real > 0.036 ? real : -real * 1.5); if (this.slow < 0) this.slow = 0; if (this.slow < 5) return; this.slow = 0;
+    const q = { high: 'medium', medium: 'low' }[this.settings.quality]; if (q) { this.settings.quality = q; this.applySettings(); }
+  }
   /** First the title: its star, its cast and the shaders they need, then the picture fades up. The other presents follow behind it, one by one. */
   async boot() {
+    const sheet = document.getElementById('load'), bar = sheet.querySelector('.bar i'), line = sheet.querySelector('p'), lines = ['Waking the elves', 'Ironing the wrapping paper', 'Looking for the end of the tape', 'Negotiating with the cat']; let shown = 0.06;
+    const show = (k) => { shown = Math.max(shown, k); bar.style.transform = `translateX(${(shown - 1) * 100}%)`; line.textContent = lines[Math.min(3, Math.floor(shown * 4))]; }, tick = setInterval(() => show(0.9 * Math.min(1, traffic.bytes / OPENING)), 200);
     const late = (ms) => new Promise((ok) => setTimeout(ok, ms)), cat = loadModel('cat'), rest = Object.keys(MODELS).filter((id) => id !== 'cat').sort((a, b) => (order(a) - order(b)));
     await Promise.race([Promise.all([cat.then((real) => { this.stage.hero.standIn = !real; }), this.workshop.ready]), late(12000)]);
-    this.step(0.016); await Promise.race([this.stage.warm(), late(4000)]); this.stage.open = true; await frames(2); document.body.classList.add('lit');
+    clearInterval(tick); show(0.94); await late(60); this.step(0.016); await Promise.race([this.stage.warm(), late(4000)]); this.stage.open = true; show(1); await frames(2); document.body.classList.add('lit'); await frames(2);
+    this.ui.slide(sheet, '0%', '112%', 700, 'cubic-bezier(.6,0,.35,1)').then(() => sheet.remove());
     const got = []; let k = 0; const lane = async () => { while (k < rest.length) { const id = rest[k++]; if (await loadModel(id)) got.push(this.warmGift(id)); } };
     await Promise.all([lane(), lane(), lane()]); await Promise.all(got); this.stocked = true;
   }
@@ -126,7 +145,7 @@ class Game {
     canvas.onpointerdown = (e) => { canvas.setPointerCapture(e.pointerId); this.show.drag = e.clientX; }; canvas.onpointermove = (e) => { const s = this.show; if (s?.drag !== undefined) { s.yaw -= (e.clientX - s.drag) * 0.012; s.drag = e.clientX; } }; canvas.onpointerup = () => { if (this.show) this.show.drag = undefined; };
   }
   loop(now) {
-    requestAnimationFrame((t) => this.loop(t)); const real = (now - this.last) / 1000; this.last = now; this.step(Math.min(0.05, Math.max(0, real))); }
+    requestAnimationFrame((t) => this.loop(t)); const real = (now - this.last) / 1000; this.last = now; this.pace(real); this.step(Math.min(0.05, Math.max(0, real))); }
   step(dt) {
     const live = this.shift || this.demoShift, play = this.mode === 'play';
     if (play) live.update(dt); else if (this.demoShift) { this.demoShift.update(dt); this.bot.update(dt); if (this.demoShift.over) this.demo(this.mode === 'menu' ? undefined : { ...this.save.up }); }

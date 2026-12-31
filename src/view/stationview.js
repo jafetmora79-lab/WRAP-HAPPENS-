@@ -54,17 +54,18 @@ export class StationView {
     const q = this.parcel?.panels[hold.id]; if (!q) return 0; const t0 = hold.t ?? 0;
     if (q.sheet?.soft) {
       // loose paper: how far the hand has gone roughly the right way. Wandering sideways or past the end costs nothing
-      const [a, b] = this.straight(hold.id, q, hold).map((v) => ({ ...screen(v) })), px = innerHeight / 720, l = Math.hypot(b.x - a.x, b.y - a.y) || 1, L = clamp(l * 0.84, 48 * px, 140 * px); hold.o ??= { x, y, t: t0, ways: [[(b.x - a.x) / l, (b.y - a.y) / l], ...(hold.id === 'T' ? [[0, 1], [0, -1]] : [])] };
+      const [a, b] = this.straight(hold.id, q, hold).map((v) => ({ ...screen(v) })), px = innerHeight / 720, l = Math.hypot(b.x - a.x, b.y - a.y) || 1, L = clamp(l * 0.84, 48 * px, 140 * px); hold.o ??= { ...(hold.from ?? { x, y }), t: t0, ways: [[(b.x - a.x) / l, (b.y - a.y) / l], ...(hold.id === 'T' ? [[0, 1], [0, -1]] : [])] };
       const X = x - hold.o.x, Y = y - hold.o.y, D = Math.hypot(X, Y), go = D < 1 ? 0 : Math.max(...hold.o.ways.map(([u, v]) => D * clamp(((X * u + Y * v) / D) * 1.4, 0, 1))), t = clamp(hold.o.t + go / L, 0, 1); hold.best = Math.max(t, hold.best ?? t0); if (hold.best - t < 0.07) return hold.best; hold.best = t + 0.069; return t;
     }
-    const pull = this.straight(hold.id, q, hold); if (pull) { const [a, b] = pull.map((v) => screen(v)), L = (b.x - a.x) ** 2 + (b.y - a.y) ** 2; hold.o ??= { x, y, t: t0 }; return clamp(hold.o.t + ((x - hold.o.x) * (b.x - a.x) + (y - hold.o.y) * (b.y - a.y)) / L, 0, 1); }   // turned like a tap: down towards you
+    const pull = this.straight(hold.id, q, hold); if (pull) { const [a, b] = pull.map((v) => screen(v)), L = (b.x - a.x) ** 2 + (b.y - a.y) ** 2; hold.o ??= { ...(hold.from ?? { x, y }), t: t0 }; return clamp(hold.o.t + ((x - hold.o.x) * (b.x - a.x) + (y - hold.o.y) * (b.y - a.y)) / L, 0, 1); }   // turned like a tap: down towards you
+    if (hold.from) { if (!hold.off) { const s = screen(this.world(q.point(hold.row, hold.col, t0, A))); hold.off = { x: hold.from.x - s.x, y: hold.from.y - s.y }; } x -= hold.off.x; y -= hold.off.y; }      // a finger rarely lands right on the edge it is after
     let best = t0, d = 1e9;
     for (let k = -6; k <= 9; k++) { const t = clamp(t0 + k * 0.022, 0, 1), s = screen(this.world(q.point(hold.row, hold.col, t, A))), e = Math.hypot(s.x - x, s.y - y) + Math.abs(k) * 0.05; if (e < d - 0.01) { d = e; best = t; } }
     return best;
   }
   /** Folded paper being opened: one pull back toward where its free edge used to lie. 1 is shut, 0 is flat. */
   opening(hold, x, y, screen) {
-    const q = this.parcel?.panels[hold.id]; if (!q) return 1; const [row, col] = q.grips[0], a = { ...screen(this.world(q.point(row, col, 1, new THREE.Vector3()))) }, b = screen(this.world(q.point(row, col, 0, new THREE.Vector3()))), dx = b.x - a.x, dy = b.y - a.y, L = Math.max(90, Math.hypot(dx, dy)), k = Math.hypot(dx, dy) || 1;
+    const q = this.parcel?.panels[hold.id]; if (!q) return 1; const [row, col] = q.grips[0], a = { ...screen(this.world(q.point(row, col, 1, new THREE.Vector3()))) }, b = screen(this.world(q.point(row, col, 0, new THREE.Vector3()))), dx = b.x - a.x, dy = b.y - a.y, L = Math.max(90 * Math.min(1, innerHeight / 720), Math.hypot(dx, dy)), k = Math.hypot(dx, dy) || 1;
     return clamp(1 - ((x - hold.o.x) * dx + (y - hold.o.y) * dy) / k / Math.min(L, 200), 0, 1);
   }
   /** A point of a tape seam in the world: `u` along it, `v` across it, in units of half a strip. */

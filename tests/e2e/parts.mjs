@@ -4,6 +4,7 @@ import { makeRng } from '../../src/core/util.js';
 import http from 'node:http';
 import fs from 'node:fs';
 import { act, pull, log } from './player.mjs';
+const K = process.env.WH_TOUCH ? 390 / 720 : 1;                // distances measured on a 720 pixel high screen
 // a tag gives under the finger before it acts, so wait for the action, not just the click
 const ui = async (t, a, i = 0) => { await t.page.locator(`#ui [data-a="${a}"]`).nth(i).click(); await t.page.waitForTimeout(160); };
 const save = (t) => t.ev(() => JSON.parse(localStorage.getItem('wrap-happens.save')));
@@ -105,8 +106,8 @@ export const parts = {
     ok('pad, patch, finish: the ripped cactus still ships', await until(t, () => __WH.shift.stats.delivered === 1, 60) && await seen('patched'));
     // one hat on, one off: the covered side folds, the bare one rips, and nothing is stuck. Pull the paper open, or lift the plant out
     await fresh('cactus'); await t.ev(() => { const s = __WH.shift, g = s.gifts[0], st = s.stations[0]; s.useTool('pad', g, 'left'); __WH.run(0.8); s.place(g, st); __WH.run(1); s.cutPaper(st); __WH.run(0.8); s.fold(st, 'L'); __WH.run(1); });
-    const flap = () => t.ev(() => __WH.shift.stations[0].flaps.L.on), was = await flap(), mid = await t.at({ x: 0.2, y: 0.5, z: 0.42 }); await pull(t, line({ x: mid.x - 45, y: mid.y - 15 }, { x: mid.x - 235, y: mid.y + 60 })); await t.run(0.6); ok('folded paper can be pulled open again', was && !(await flap()));
-    await t.ev(() => { __WH.shift.fold(__WH.shift.stations[0], 'L'); __WH.run(1); }); const pot = await part('cactus', 0.14, 0.2); await pull(t, line(pot, { x: pot.x - 260, y: pot.y + 60 })); await t.run(0.6); ok('a half padded cactus lifts out of its paper', !(await at('cactus')).on); ok('and still ships in the end', await until(t, () => __WH.shift.stats.delivered === 1, 60));
+    const flap = () => t.ev(() => __WH.shift.stations[0].flaps.L.on), was = await flap(), mid = await t.at({ x: 0.2, y: 0.5, z: 0.42 }); await pull(t, line({ x: mid.x - 45 * K, y: mid.y - 15 * K }, { x: mid.x - 235 * K, y: mid.y + 60 * K })); await t.run(0.6); ok('folded paper can be pulled open again', was && !(await flap()));
+    await t.ev(() => { __WH.shift.fold(__WH.shift.stations[0], 'L'); __WH.run(1); }); const pot = await part('cactus', 0.14, 0.2); await pull(t, line(pot, { x: pot.x - 260 * K, y: pot.y + 60 * K })); await t.run(0.6); ok('a half padded cactus lifts out of its paper', !(await at('cactus')).on); ok('and still ships in the end', await until(t, () => __WH.shift.stats.delivered === 1, 60));
     // 8: done properly
     await fresh('cactus'); ok('a padded cactus wraps without a scratch', await until(t, () => __WH.shift.stats.delivered === 1, 60) && !(await seen('punctured')) && await t.ev(() => __WH.shift.stats.perfect === 1));
     // 9 to 11: the cat
@@ -120,7 +121,7 @@ export const parts = {
   },
   async wrapping(ok) {
     const t = await open({ save: veteran() }); await t.ev(() => { __WH.night(5); __WH.clearBelt(); __WH.spawn('cat'); }); await t.run(4);
-    let g = await t.gift(), c = await t.at({ x: 0.2, y: 0.4, z: 0.42 }); const b = await t.bin('fish'); await t.click(b); await t.page.mouse.move(b.x + 60, b.y + 60); await t.run(0.1); await t.shot('03-neutralizing'); ok('a clicked tool stays in the hand', await t.ev(() => __WH.game.input.tool === 'fish')); await t.page.mouse.click(700, 420, { button: 'right' }); ok('right click puts the tool back', await t.ev(() => !__WH.game.input.tool));
+    let g = await t.gift(), c = await t.at({ x: 0.2, y: 0.4, z: 0.42 }); const b = await t.bin('fish'); await t.click(b); await t.page.mouse.move(b.x + 60, b.y + 60); await t.run(0.1); await t.shot('03-neutralizing'); ok('a clicked tool stays in the hand', await t.ev(() => __WH.game.input.tool === 'fish')); await t.page.mouse.click(700 * K, 420 * K, { button: 'right' }); ok('right click puts the tool back', await t.ev(() => !__WH.game.input.tool));
     // loose on the mat: it bursts out and is recoverable
     await t.ev(() => { __WH.clearBelt(); __WH.spawn('robot'); }); await t.run(4); for (let i = 0; i < 6 && (await t.stage()) === 'empty'; i++) { g = await t.gift(); await t.drag(g.p, c); await t.run(0.7); } await t.ev(() => { const st = __WH.shift.stations[0]; if (st.gift) __WH.shift.cutPaper(st); }); await t.run(0.2); const o = await t.ev(() => { const v = __WH.game.floor.stations[0]; return __WH.shift.stations[0].gift && v.path('L').map((q) => __WH.screen(q)); }); if (o) await pull(t, o); await t.run(1.2); ok('a loose robot cannot be wrapped', await t.ev(() => !__WH.shift.stations[0].gift)); ok('and is recoverable afterwards', await until(t, () => __WH.shift.stats.delivered === 1, 60));
     // pause and focus

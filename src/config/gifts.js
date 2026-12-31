@@ -25,7 +25,7 @@ export const GIFTS = {
     text: 'Asked for by a child who wanted a square one, for wrapping reasons.', hint: 'Grab a strap and catch the ball' },
   robot: { name: 'Unstoppable Robot', family: 'moving', behavior: 'moving', method: 'battery', difficulty: 'easy', night: 2, model: 'robot', size: 1.02, audio: 'tick',
     params: { mode: 'walk', speed: 0.62, escapeAfter: 20, floored: 4 }, threat: 'Moderate', counter: 'Tip it over, pull out the key',
-    text: 'Walks in a straight line until something stops it. Nothing has filed the paperwork to do so.', hint: 'Click to tip it over, click again to pull out the key' },
+    text: 'Walks in a straight line until something stops it. Nothing has filed the paperwork to do so.', hint: 'Tap to tip it over, tap again to pull out the key' },
   cactus: { name: 'Huggable Cactus', family: 'destructive', behavior: 'destructive', method: 'pad', difficulty: 'easy', night: 1, model: 'cactus', size: 1.0, audio: 'prick',
     params: { mode: 'static' }, threat: 'Mild', counter: 'Knitted cosies',
     text: 'The order form said "low maintenance". It did not say "low".', hint: 'Pull a cosy over each spiky end' },

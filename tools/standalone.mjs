@@ -6,7 +6,7 @@ const mime = { glb: 'model/gltf-binary', png: 'image/png', webp: 'image/webp', s
 const uri = (f) => `data:${mime[path.extname(f).slice(1)] || 'application/octet-stream'};base64,${fs.readFileSync(f).toString('base64')}`;
 // artwork used by several rules is embedded once, as a variable, and referred to from everywhere else
 const share = (c) => { const seen = {}; c = c.replace(/url\(([^)]+\.(?:svg|webp))\)/g, (m, u) => { seen[u] ??= `--art${Object.keys(seen).length}`; return `var(${seen[u]})`; }); return `:root{${Object.entries(seen).map(([u, v]) => `${v}:url(${u})`).join(';')}}` + c; };
-let html = fs.readFileSync(dist + 'index.html', 'utf8'), js = '', css = '';
+let html = fs.readFileSync(dist + 'index.html', 'utf8').replace(/(<img src=")\.\/(assets\/ui\/logo\.svg)/, (_, a, f) => a + uri(dist + f)), js = '', css = '';
 html = html.replace(/<script[^>]*src="\.\/([^"]+)"[^>]*><\/script>/g, (_, f) => { js += fs.readFileSync(dist + f, 'utf8'); return ''; }).replace(/<link[^>]*rel="stylesheet"[^>]*href="\.\/([^"]+)"[^>]*>/g, (_, f) => { css += share(fs.readFileSync(dist + f, 'utf8')).replace(/url\(([^)]+)\)/g, (m, u) => { u = u.replace(/["']/g, ''); return u.startsWith('data:') ? m : `url(${uri(path.join(dist, path.dirname(f), u))})`; }); return ''; }).replace(/<link[^>]*modulepreload[^>]*>/g, '');
 const files = {}; for (const f of fs.readdirSync(dist + 'assets', { recursive: true })) { const p = path.join(dist, 'assets', f); if (/\.(glb|png|webp|jpg|ogg)$/.test(f)) files[`assets/${f.split(path.sep).join('/')}`] = uri(p); }
 // Browsers refuse to read neighbouring files from disk, so requests for the game's own assets are answered from memory.

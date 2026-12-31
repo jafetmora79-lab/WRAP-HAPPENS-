@@ -41,5 +41,6 @@ export function rank(save) {
   const score = (s.perfect / n) * 45 + Math.min(1, s.delivered / 170) * 30 + Math.max(0, 1 - (s.escapes * 2 + s.tears) / n) * 25 - s.fails * 6;
   return score >= 84 ? 'S' : score >= 70 ? 'A' : score >= 55 ? 'B' : score >= 40 ? 'C' : score >= 25 ? 'D' : 'F';
 }
-export const loadSettings = () => { let s = {}; try { s = JSON.parse(store.get(SETTINGS)) || {}; } catch { /* defaults */ } return { master: 0.8, sfx: 0.9, music: 0.45, mute: false, motion: true, quality: 'high', ...s }; };
+const PHONE = globalThis.matchMedia?.('(pointer: coarse)').matches;
+export const loadSettings = () => { let s = {}; try { s = JSON.parse(store.get(SETTINGS)) || {}; } catch { /* defaults */ } return { master: 0.8, sfx: 0.9, music: 0.45, mute: false, motion: true, quality: PHONE ? 'medium' : 'high', ...s }; };
 export const saveSettings = (s) => store.set(SETTINGS, JSON.stringify(s));
