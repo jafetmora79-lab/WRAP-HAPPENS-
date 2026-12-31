@@ -38,7 +38,8 @@ export const CAPTIONS = [
   { at: 0.15, len: 2.6, text: 'Some gifts refuse to be wrapped.' }, { at: 3.2, len: 2.6, text: 'Five nights until Christmas.' }, { at: 11.3, len: 3, text: '16 gifts. One tiny workbench.' }, { at: 17.6, len: 1.9, text: 'Good luck.' },
   { at: 21.1, len: 3.8, text: '3D assets created with Meshy' }, { at: 26.7, len: 2.2, text: 'Upgrade your workshop.' }, { at: 29.3, len: 2.6, text: 'Save Christmas.' }, { at: 37.3, len: 2.7, text: "Made for Meshy's #SomeonesSanta Challenge", sub: 'Wish #3', end: true },
 ];
-/** When the band changes its mind: how hectic, then how loud. */
-export const MOODS = [[0, { heat: 1, night: 1, progress: 0 }, 0.2], [2.8, { heat: 0.5 }, 0.32], [6, { heat: 1, night: 1 }, 0.22], [15.8, { heat: 2, night: 3 }, 0.17], [20.8, { heat: 0.5 }, 0.34], [24.8, { heat: 1, night: 3 }, 0.24], [28.7, { heat: 3, night: 5, progress: 0.8 }, 0.28], [34.8, { heat: 1, night: 1, progress: 0 }, 0.25], [36.8, { heat: 0 }, 0.4]];
-/** Sounds on top of the recorded ones: the chaos doubled so it cuts through the band, and the last parcel being finished. */
-export const EXTRA = [[16.27, 'honk'], [16.29, 'honk'], [17.87, 'boing'], [17.88, 'boing'], [19.03, 'whoosh'], [19.04, 'whoosh'], [20.2, 'puff'], [20.21, 'puff'], [23.3, 'perfect', 0], [37.02, 'stamp', 0], [37.1, 'perfect', 0], [38.4, 'cinch', 0], [38.75, 'bow', 0]];
+/** How loud each kind of sound sits under the band (0.6 unless named), and how soon the same one may come again. */
+export const GAINS = { honk: 1.3, boing: 1.2, whoosh: 0.8, puff: 1.1, hiss: 0.8, burst: 0.8, perfect: 0.9, stamp: 0.7, bow: 0.9, quota: 0.8, rustle: 0.35, fold: 0.5, tape: 0.35, cut: 0.45, warn: 0.4, thud: 0.4, tick: 0.3, machine: 0.35, coin: 0.7, hurry: 0.4, event: 0.4, tear: 0.5, prick: 0.5, scratch: 0.45 };
+export const EVERY = { rustle: 0.6, fold: 0.3, tape: 0.45, cut: 0.4, warn: 1.2, thud: 0.4, tick: 0.5, machine: 0.6, stick: 0.3, chatter: 0.8, snip: 0.6, whirr: 0.8, hurry: 3, bounce: 0.25, coin: 0.1, scratch: 0.6 };
+/** Sounds on top of the recorded ones: the chaos picked out, and the last parcel being finished. */
+export const EXTRA = [[23.3, 'perfect', 0], [37.02, 'stamp', 0], [37.1, 'perfect', 0], [38.4, 'cinch', 0], [38.75, 'bow', 0]];

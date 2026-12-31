@@ -8,7 +8,7 @@ import { UPGRADES } from '../../src/config/upgrades.js';
 import { NIGHTS } from '../../src/config/nights.js';
 import { ECONOMY } from '../../src/config/economy.js';
 import { HANDLING, flapsOf, isCard } from '../../src/config/handling.js';
-import { fixtures } from '../../src/sim/physics.js';
+import { fixtures, contact } from '../../src/sim/physics.js';
 import { Bot, playShift } from '../bots.mjs';
 
 const step = (s, sec, fn) => { for (let t = 0; t < sec; t += 1 / 30) { s.update(1 / 30); if (fn?.()) return true; } return false; };
@@ -82,6 +82,13 @@ test('a rolling ball never passes through presents or machinery', () => {
     const s = quiet({ rail: 1, station: k % 2 }), ball = arrive(s, 'basketball'), other = arrive(s, k % 3 ? 'cactus' : 'robot'); if (k % 3 === 0) calm(s, other); const fx = fixtures({ rail: 1, station: k % 2 });
     s.grab(ball); s.drag(ball, 0.9, 0.9); s.drop(ball); const a = k * 0.7; ball.vx = Math.cos(a) * 6; ball.vz = Math.sin(a) * 6; let bumps = 0; s.on('knock', () => bumps++); s.on('bounce', () => bumps++);
     step(s, 3, () => { if (ball.state !== S.ACTIVE) return true; if (ball.y < 0.3 && other.onBench && !other.tween) { const d = Math.hypot(ball.x - other.x, ball.z - other.z); assert.ok(d > (ball.r + other.r) * 0.86, `run ${k}: overlap ${d.toFixed(2)}`); } for (const f of fx) { const lx = f.r ? 0 : (ball.x - f.x) * f.c + (ball.z - f.z) * f.s, lz = f.r ? 0 : -(ball.x - f.x) * f.s + (ball.z - f.z) * f.c; if (!f.r && ball.y < f.top) assert.ok(Math.abs(lx) > f.hx || Math.abs(lz) > f.hz, `run ${k}: inside ${f.name}`); } });
+  }
+});
+test('nothing walks or hops through the machines on the bench', () => {
+  const up = { rail: 1, wrapper: 1, corner: 1, double: 1, cutter: 1, measure: 1, ribbon: 1, taper: 1, tape: 3, elf: 1, quality: 1, snacks: 1 }, fx = fixtures(up);
+  for (const id of ['teeth', 'crab', 'frog', 'robot', 'goose', 'cat', 'basketball', 'hedgehog', 'raccoon']) for (let k = 0; k < 4; k++) {
+    const s = quiet({ ...up, snacks: 0 }); s.table.fixed = fx; const g = arrive(s, id); g.vx = k - 1.5; let deep = 0, where = ''; step(s, 25, () => { if (g.state !== S.ACTIVE || g.tween || g.held) return; for (const f of fx) { if (g.y > f.top) continue; const c = contact(g, f); if (c && c.o > deep) { deep = c.o; where = f.name; } } });
+    assert.ok(deep < 0.06, `${id} sank ${deep.toFixed(2)} into ${where}`);
   }
 });
 test('loose movers can leave the desk without a rail and never with one', () => {

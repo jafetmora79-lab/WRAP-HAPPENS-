@@ -52,7 +52,7 @@ function hopAlong(g, w, x, z, dt, len = 0.62, every = 0.42) {
   if (g.y > 0 || g.vy > 0) return false;
   g.want = STOP; b.hop = (b.hop ?? 0) - dt * g.speed; if (b.hop > 0) return false; b.hop = every;
   const d = dist(g, { x, z }), k = Math.min(1, len / d), a = Math.atan2(x - g.x, z - g.z);
-  for (const o of [0, 0.6, -0.6, 1.2, -1.2]) { const tx = g.x + Math.sin(a + o) * d * k, tz = g.z + Math.cos(a + o) * d * k; if (!w.blocked(g, tx, tz)) { g.leap(tx, tz, 2.1); w.emit('hop', { gift: g }); return false; } }
+  for (const o of [0, 0.6, -0.6, 1.2, -1.2]) { const tx = g.x + Math.sin(a + o) * d * k, tz = g.z + Math.cos(a + o) * d * k; if (!w.blocked(g, tx, tz) && w.clear(g, tx, tz)) { g.leap(tx, tz, 2.1); w.emit('hop', { gift: g }); return false; } }
   return 'stuck';
 }
 
@@ -71,7 +71,7 @@ const moving = {
       if (b.cd > 0) return;
       b.cd = p.interval * Math.max(0.5, 1 - g.age * 0.035) * w.rng.range(0.75, 1.2); g.pose.alert = 0;                  // the longer it is left, the less it sits still
       if (mayLeave(g, w)) { w.leaveDesk(g); return; }
-      if (b.goal && !w.blocked(g, b.goal.x, b.goal.z)) { g.leap(b.goal.x, b.goal.z, 3.7); b.air = true; w.emit('hop', { gift: g }); } b.goal = null;
+      if (b.goal && !w.blocked(g, b.goal.x, b.goal.z) && w.clear(g, b.goal.x, b.goal.z)) { g.leap(b.goal.x, b.goal.z, 3.7); b.air = true; w.emit('hop', { gift: g }); } b.goal = null;
     } else if (p.mode === 'roll') {
       // rolls until friction wins, sits, then thinks of somewhere better to be
       g.want = null; g.anim = 'roll'; if (speedOf(g) > 0.1) { b.idle = w.rng.range(0.9, 1.9); b.face = Math.atan2(g.vx, g.vz); return; }

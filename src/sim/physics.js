@@ -14,9 +14,19 @@ export function fixtures(up) {
   for (const [id, x] of Object.entries(TOOL_X)) f.push(box(`bin:${id}`, x, -1.12, 0.29, 0.28, 0.45));
   if (up.wrapper) for (const s of [-1, 1]) f.push(box('wrapper', STATIONS[0].x + s * 1.16, STATIONS[0].z - 0.86, 0.1, 0.12, 0.5));
   if (up.taper) f.push(disc('taper', STATIONS[0].x + 1.31, STATIONS[0].z - 0.28, 0.22, 1));
-  if (up.snacks) f.push(disc('snacks', -2.98, 1.52, 0.25, 0.6));
+  if (up.snacks) f.push(disc('snacks', -2.98, 1.52, 0.34, 0.6));
   if (up.quality) f.push(disc('quality', 3.92, 1.86, 0.16, 0.8));
   if (up.brake) f.push(box('brake', -3.62, BELT.z - 0.8, 0.18, 0.14, 0.6));
+  // everything bolted to the first mat is as solid as it looks
+  const A = STATIONS[0];
+  if (up.wrapper) for (const s of [-1, 1]) f.push(box('arm', A.x + s * 1.16, A.z - 0.42, 0.08, 0.34, 0.5));
+  if (up.corner) for (const s of [-1, 1]) f.push(box('paddle', A.x + s * 0.98, A.z + 0.72, 0.09, 0.22, 0.4));
+  if (up.double) for (const s of [-1, 1]) f.push(disc('finger', A.x + s * 1.02, A.z - 0.98, 0.11, 0.5));
+  if (up.cutter) f.push(box('cutter', A.x + 1.05, ROLLS.z, 0.11, 0.2, 0.5));
+  if (up.measure) f.push(box('rule', A.x - 0.96, A.z + 0.35, 0.08, 0.06, 0.3));
+  if (up.ribbon) f.push(disc('reel', RIBBON_HOME.x + 0.36, RIBBON_HOME.z - 0.1, 0.14, 0.9));
+  if (up.tape) f.push(disc('weights', TAPE_HOME.x - 0.36, TAPE_HOME.z, 0.13, 0.3));
+  if (up.elf) f.push(box('hat', 3.95, -0.92, 0.17, 0.13, 0.5));
   return f;
 }
 /** Where things may rest: the bench, plus the holding shelves when bought. */

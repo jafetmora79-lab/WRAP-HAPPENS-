@@ -50,12 +50,14 @@ export class Rig {
     root.traverse((b) => { if (b.isBone) { const w = inv.clone().multiply(b.getWorldQuaternion(new THREE.Quaternion())); this.bones[b.name.replace(/[.:]/g, '')] = { b, rest: b.quaternion.clone(), pos: b.position.clone(), w, wi: w.clone().invert() }; } });
     this.feet = (FEET[id] || []).map((k) => this.bones[k]?.b).filter(Boolean); this.ground = this.feet.map((f) => root.worldToLocal(f.getWorldPosition(W)).y); this.pose = POSES[id];
   }
+  // additive: on top of whatever a clip wrote this frame. A clip only writes what has changed, so a bone still holding our own
+  // last answer starts from the pose under it, or the turn would pile up frame after frame.
   /** s: { anim, t, v (speed along the table), alert, spikes, open, turn, y } */
   update(dt, s, additive = false) {
     if (!this.pose) return; this.ph += dt * (s.gait ?? 0); const want = {}; const set = (k, x = 0, y = 0, z = 0) => { const a = (want[k] ??= [0, 0, 0]); a[0] += x; a[1] += y; a[2] += z; }; this.up = 0; this.pose(set, s, this.ph, this);
     for (const [k, o] of Object.entries(this.bones)) {
       const goal = want[k], a = this.now[k]; if (!goal && !a) continue; const c = (this.now[k] ??= [0, 0, 0]); for (let i = 0; i < 3; i++) c[i] = damp(c[i], goal ? goal[i] : 0, s.snap ? 1e3 : 15, dt);
-      Q.setFromEuler(E.set(c[0], c[1], c[2])); Q.premultiply(o.wi).multiply(o.w); if (additive) o.b.quaternion.multiply(Q); else o.b.quaternion.copy(o.rest).multiply(Q);
+      Q.setFromEuler(E.set(c[0], c[1], c[2])); Q.premultiply(o.wi).multiply(o.w); if (additive) { if (!o.out || !o.b.quaternion.equals(o.out)) o.clip = o.b.quaternion.clone(); o.out = (o.out ??= new THREE.Quaternion()).copy(o.clip).multiply(Q); o.b.quaternion.copy(o.out); } else o.b.quaternion.copy(o.rest).multiply(Q);
     }
     if (!this.feet.length) return;
     // whatever the pose, the lowest paw stands on the desk
