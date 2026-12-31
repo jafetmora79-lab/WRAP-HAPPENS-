@@ -10,6 +10,8 @@
 <body>
   <canvas id="game" aria-label="Wrapping workshop"></canvas>
   <div id="ui"></div>
+  <!-- GitHub Pages set to "Deploy from a branch" serves this unbuilt page: go to the built copy. Does nothing in a real build. -->
+  <script>if (location.hostname.endsWith('github.io') && !document.querySelector('script[type=module]')) location.replace('./play/');</script>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

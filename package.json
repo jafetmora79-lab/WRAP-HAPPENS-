@@ -11,6 +11,7 @@
     "test:sim": "node tests/balance.mjs",
     "test:e2e": "node tests/e2e/run.mjs",
     "standalone": "vite build && node tools/standalone.mjs",
+    "branch-page": "vite build && node tools/branch-page.mjs",
     "models": "node tools/optimize-models.mjs"
   },
   "dependencies": {

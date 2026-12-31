@@ -19,6 +19,8 @@ npm run build
 
 `.github/workflows/pages.yml` tests, builds and publishes to GitHub Pages on every push. In the repository's **Settings → Pages**, set the source to **GitHub Actions** once. (A private repository needs a paid GitHub plan for Pages; otherwise make it public.)
 
+If the source is still "Deploy from a branch", the page forwards to `play/`, a committed copy of the built code. Refresh that copy with `npm run branch-page` before pushing. Once the source is GitHub Actions, `play/`, its tool and the forwarding line in `index.html` can go.
+
 ## Controls
 
 Everything is done by grabbing and dragging. Clicking only pokes things: it cracks ice, winds down clockwork and presses switches.
@@ -37,6 +39,8 @@ Everything is done by grabbing and dragging. Clicking only pokes things: it crac
 ## What is in it
 
 - Fifteen presents in five families, each with its own behaviour and countermeasure
+![Every present, wrapped](docs/screenshots/shapes.jpg)
+
 - Seven ways to wrap: boxes, gathered round parcels, rolls with twisted ends, tall shapes, wedges, strips, and cardboard boxes for anything with legs
 - A solid bench: presents roll, bump, get swatted and walk round each other
 - Five nights, a lesson on the first three presents, and an endless shift afterwards
