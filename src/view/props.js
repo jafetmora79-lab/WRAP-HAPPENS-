@@ -71,7 +71,7 @@ export class Machines {
       if ((cur?.level || 0) === l) continue;
       cur?.g.removeFromParent(); delete this.parts[id];
       if (!l) continue;
-      const g = group(this.root), part = { g, level: l, ...make(g, l, up) }; shadows(g); this.parts[id] = part;
+      const g = group(this.root), part = { g, level: l, ...make(g, l) }; shadows(g); this.parts[id] = part;
       if (animate) { g.scale.setScalar(0.001); this.pop.push({ g, t: 0 }); }
     }
   }
