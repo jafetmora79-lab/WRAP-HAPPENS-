@@ -50,6 +50,10 @@ export class GiftView {
     const v = this.g.expressT, n = v === null ? 1 : Math.ceil(v); if (n === this.exN) return; this.exN = n;
     const x = this.exC, k = v === null ? 1 : v / 24; x.clearRect(0, 0, 128, 128); x.fillStyle = v === 0 ? '#6d6259' : '#f6ead2'; x.beginPath(); x.arc(64, 64, 56, 0, 7); x.fill(); x.lineWidth = 13; x.strokeStyle = k < 0.35 ? '#c22f26' : '#2f7a4a'; x.beginPath(); x.arc(64, 64, 52, -1.57, -1.57 + 6.283 * k); x.stroke(); x.fillStyle = v === 0 ? '#e8dcc6' : '#8c2622'; x.font = '900 44px "Alegreya Sans"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(v === 0 ? 'late' : v === null ? 'go' : n, 64, 67); this.exT.needsUpdate = true;
   }
+  /** Every point of the present as it will lie on a mat, with all it is wearing: what the paper has to go round. */
+  skin(lie) {
+    const k = this.base, s = this.size, F = this.g.pose.fall > 0.5; return soup(this.body, this.body).map(([x, y, z]) => { x *= k; y *= k; z *= k; return lie ? [s.y / 2 - y, x, z] : F ? [x, s.z / 2 - z, y - s.y / 2] : [x, y, z]; });
+  }
   /** Belts, cosies, bands, treats: added the moment the tool is used, cut to fit the body they go on, and popped into place. */
   apply(tool, region) {
     const s = this.model.size, at = this.model.attach || {}, add = (o, from, to = this.acc, slide) => { if (!o) return; shadows(o); to.add(o); (this.worn ??= []).push(o); (this.anims ??= []).push({ o, t: 0, s: o.scale.clone(), from, slide, y: o.position.y }); };
@@ -118,8 +122,8 @@ export class GiftView {
     
     this.model.over = !!this.over; this.model.anim?.({ ...p, alert: frozen ? 0 : p.alert }, frozen ? 0 : t, frozen ? 0 : dt, g);
     // settling into paper or a box: squeezed to its walls, and the umbrella lies down
-    const F = p.fall, grow = 1 + p.inflate, sc = this.base * grow, z = this.fitted, goal = fit?.scale || [1, 1, 1], lie = fit?.lie ? 1 : 0; for (let i = 0; i < 3; i++) z[i] = damp(z[i], goal[i], 18, dt); this.lie = damp(this.lie, lie, 12, dt); this.fy = damp(this.fy, fit?.y || 0, 18, dt); if (rig?.drop) py += rig.drop * this.model.root.scale.y * sc;
-    pv.position.set((this.lie * this.size.y * z[1]) / 2, py + this.fy, 0); pv.rotation.set(rx, 0, rz + (this.lie * Math.PI) / 2); if (F > 0.001) { const L = this.size.y * z[1]; pv.position.y += F * this.size.z * z[2] * 0.5 + Math.sin(F * Math.PI) * 0.06; pv.position.z -= F * L * 0.5; pv.rotation.x += F * Math.PI * 0.5; } pv.scale.set(sx * z[0], sy * z[1], sx * z[2]); b.scale.setScalar(sc);
+    const F = p.fall, grow = 1 + p.inflate, sc = this.base * grow, z = this.fitted, goal = fit?.scale || [1, 1, 1], lie = fit?.lie ? 1 : 0; for (let i = 0; i < 3; i++) z[i] = damp(z[i], goal[i], 18, dt); this.lie = damp(this.lie, lie, 12, dt); this.fy = damp(this.fy, fit?.y || 0, fit?.spin ? 60 : 18, dt); this.fx = damp(this.fx || 0, fit?.x || 0, 18, dt); this.fz = damp(this.fz || 0, fit?.z || 0, fit?.spin ? 60 : 18, dt); if (rig?.drop) py += rig.drop * this.model.root.scale.y * sc;
+    pv.position.set((this.lie * this.size.y * z[1]) / 2, py + this.fy, this.fz); pv.position.x += this.fx; pv.rotation.set(rx + (fit?.spin || 0), 0, rz + (this.lie * Math.PI) / 2); if (F > 0.001) { const L = this.size.y * z[1]; pv.position.y += F * this.size.z * z[2] * 0.5 + Math.sin(F * Math.PI) * 0.06; pv.position.z -= F * L * 0.5; pv.rotation.x += F * Math.PI * 0.5; } pv.scale.set(sx * z[0], sy * z[1], sx * z[2]); b.scale.setScalar(sc);
     this.tuck = damp(this.tuck || 0, fit?.tuck || 0, 16, dt); const ak = 1 - this.tuck * 0.14; this.acc.scale.setScalar(ak); this.acc.position.y = this.model.size.y * 0.5 * (1 - ak);     // straps and cushions are pulled tight by the paper
     // accessories settling in; what goes on from below lifts the present while it does
     let rise = 0;

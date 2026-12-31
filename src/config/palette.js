@@ -12,10 +12,12 @@ export const LIGHT = {
 };
 // How imported house-kit textures are pulled into this scene's grade (the source games do this in Godot).
 export const KIT_GRADE = { tint: '#e6d6c0', roughness: 0.86, saturation: 0.62 };
+// `file`: a picture of that name in public/assets/textures/wrapping replaces the drawn pattern
 export const PAPERS = [
-  { base: '#a62c27', ink: '#f3e4c8', ribbon: '#e9d5a4', motif: 'flake' },
-  { base: '#2f5d3c', ink: '#e8d9a8', ribbon: '#b5342c', motif: 'tree' },
-  { base: '#2d4f7c', ink: '#f0dfb0', ribbon: '#e6e2d6', motif: 'star' },
-  { base: '#efdfc0', ink: '#b1332b', ribbon: '#2f6a43', motif: 'cane' },
-  { base: '#c8923a', ink: '#f6e2b0', ribbon: '#8c2622', motif: 'stripe' },
+  { base: '#a62c27', ink: '#f3e4c8', ribbon: '#e9d5a4', motif: 'flake', file: 'north_pole' },
+  { base: '#2f5d3c', ink: '#e8d9a8', ribbon: '#b5342c', motif: 'tree', file: 'evergreen' },
+  { base: '#2d4f7c', ink: '#f0dfb0', ribbon: '#e6e2d6', motif: 'star', file: 'midnight_delivery' },
+  { base: '#efdfc0', ink: '#b1332b', ribbon: '#2f6a43', motif: 'cane', file: 'candy_factory' },
+  { base: '#c8923a', ink: '#f6e2b0', ribbon: '#8c2622', motif: 'stripe', file: 'golden_christmas' },
+  { base: '#7a2433', ink: '#f0cf86', ribbon: '#e8c979', motif: 'bell', file: 'santas_workshop' },
 ];

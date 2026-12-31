@@ -1,6 +1,6 @@
 // Tabletop physics on the XZ plane with a little height. Circles for things that move, circles and oriented boxes for things
 // that do not. Small on purpose: fixed step, swept by sub-stepping, impulse for the bounce, projection for the overlap.
-import { BENCH, STATIONS, TAPE_HOME, BOW_HOME, TOOL_X, SLOTS, BELT } from '../config/layout.js';
+import { BENCH, STATIONS, TAPE_HOME, BOW_HOME, TOOL_X, SLOTS, BELT, ROLLS, RIBBON_HOME } from '../config/layout.js';
 import { clamp } from '../core/util.js';
 
 export const STEP = 1 / 60;
@@ -9,7 +9,8 @@ const REST = 0.004, SHELF_FRONT = -0.88;
 /** Fixed equipment for a set of upgrades. box: {x,z,hx,hz,rot}, circle: {x,z,r}. `top` is its height: things above it pass over. */
 export function fixtures(up) {
   const box = (name, x, z, hx, hz, top = 0.5, rot = 0) => ({ name, x, z, hx, hz, top, rot, c: Math.cos(rot), s: Math.sin(rot) }), disc = (name, x, z, r, top = 0.5) => ({ name, x, z, r, top });
-  const f = [box('shelf', (BENCH.x0 + BENCH.x1) / 2, (BENCH.z0 + SHELF_FRONT) / 2, (BENCH.x1 - BENCH.x0) / 2 + 0.01, (SHELF_FRONT - BENCH.z0) / 2, 0.45), box('tape', TAPE_HOME.x, TAPE_HOME.z, 0.27, 0.22, 0.5), box('bows', BOW_HOME.x, BOW_HOME.z, 0.3, 0.26, 0.5), box('conveyor', (BELT.x0 + BENCH.x0) / 2, BELT.z, (BENCH.x0 - BELT.x0) / 2 + 0.04, 0.66, 0.4)];
+  const f = [box('shelf', (BENCH.x0 + BENCH.x1) / 2, (BENCH.z0 + SHELF_FRONT) / 2, (BENCH.x1 - BENCH.x0) / 2 + 0.01, (SHELF_FRONT - BENCH.z0) / 2, 0.45), box('tape', TAPE_HOME.x, TAPE_HOME.z, 0.27, 0.22, 0.5), box('bows', BOW_HOME.x, BOW_HOME.z, 0.3, 0.26, 0.5), box('ribbon', RIBBON_HOME.x, RIBBON_HOME.z, 0.2, 0.2, 0.5), box('conveyor', (BELT.x0 + BENCH.x0) / 2, BELT.z, (BENCH.x0 - BELT.x0) / 2 + 0.04, 0.66, 0.4)];
+  for (const p of STATIONS.slice(0, up.station ? 2 : 1)) f.push(box('dispenser', p.x, ROLLS.z, 0.92, 0.17, 0.5));
   for (const [id, x] of Object.entries(TOOL_X)) f.push(box(`bin:${id}`, x, -1.12, 0.29, 0.28, 0.45));
   if (up.wrapper) for (const s of [-1, 1]) f.push(box('wrapper', STATIONS[0].x + s * 1.16, STATIONS[0].z - 0.86, 0.1, 0.12, 0.5));
   if (up.taper) f.push(disc('taper', STATIONS[0].x + 1.31, STATIONS[0].z - 0.28, 0.22, 1));

@@ -1,6 +1,7 @@
 import { GIFTS } from '../config/gifts.js';
 import { MODIFIERS } from '../config/modifiers.js';
-import { HANDLING } from '../config/handling.js';
+import { HANDLING, planOf } from '../config/handling.js';
+import { freshMarks } from './quality.js';
 import { smooth, lerp } from '../core/util.js';
 
 // The one authoritative state machine. Any transition not listed here is refused.
@@ -58,7 +59,7 @@ export class Gift {
     this.covered = {};             // sharp regions that have been padded
     this.contained = false;        // shut in its cardboard box for good
     this.usesNeeded = h.regions ? Object.keys(h.regions).length : this.def.toolUses || 1;
-    this.tapeNeeded = mods.includes('giant') ? MODIFIERS.giant.tape : 1;
+    this.plan = planOf(h.wrap, mods.includes('giant') ? MODIFIERS.giant.tape - 1 : 0); this.tapeNeeded = this.plan.at(-1).tapes; this.marks = freshMarks();
   }
   has(mod) { return this.mods.includes(mod); }
   can(state) { return NEXT[this.state].includes(state); }

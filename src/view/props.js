@@ -1,7 +1,7 @@
 // Tools, treats and purchased machinery. Everything stands on y = 0 unless noted.
 import * as THREE from 'three';
 import { geo, put, group, mat, glow, shadows, ribbonMat, bake, paperMat, halo } from './kit.js';
-import { BENCH, BELT, SLOTS, STATIONS, TAPE_HOME, TOOL_Z, ROAM } from '../config/layout.js';
+import { BENCH, BELT, SLOTS, STATIONS, TAPE_HOME, TOOL_Z, ROAM, ROLLS, RIBBON_HOME } from '../config/layout.js';
 import { loadTexture } from './assets.js';
 import { serve, loft } from './food.js';
 import { cosy } from './hug.js';
@@ -34,6 +34,11 @@ const bowShape = () => (bowG ??= (() => {
   put(g, new THREE.SphereGeometry(0.058, 12, 8), m, [0, 0.09, 0.01], [0, 0, 0], [0.9, 0.85, 1.25]); return bake(g).children[0].geometry;
 })());
 export function bowModel(i = 0, s = 1) { const g = group(); put(g, bowShape(), ribbonMat(i)); g.scale.setScalar(s); return shadows(g); }
+/** A reel of ribbon; on its stand when it is at home. */
+export function spool(i = 0, stand = false) {
+  const g = group(), y = stand ? 0.2 : 0; if (stand) { put(g, geo.box(0.32, 0.05, 0.28, 0.02), 'woodDark', [0, 0.025, 0]); for (const s of [-1, 1]) put(g, geo.box(0.03, 0.2, 0.09, 0.01), 'wood', [s * 0.125, 0.12, 0]); }
+  put(g, geo.cyl(0.115, 0.115, 0.13, 22), ribbonMat(i), [0, y, 0], [0, 0, Math.PI / 2]); for (const s of [-1, 1]) { put(g, geo.cyl(0.155, 0.155, 0.016, 24), 'woodLight', [s * 0.075, y, 0], [0, 0, Math.PI / 2]); put(g, geo.cyl(0.04, 0.04, 0.03, 12), 'brass', [s * 0.078, y, 0], [0, 0, Math.PI / 2]); } put(g, geo.box(0.11, 0.15, 0.006, 0), ribbonMat(i), [0, y - 0.09, 0.112]); return g;
+}
 const label = () => {};
 
 /** The bin a tool lives in. */
@@ -109,6 +114,21 @@ const MACHINES = {
     joint(arm, 0.055, 0.07, [0, 0, 0.95], 'brass'); const m = group(arm, 0, -0.2, 0.95); put(m, geo.cyl(0.009, 0.009, 0.2, 6), 'iron', [0, 0.1, 0]); put(m, geo.torus(0.1, 0.036, 8, 14, Math.PI), 'red', [0, -0.08, 0]); for (const s of [-1, 1]) put(m, geo.lathe([[0.036, 0], [0.038, 0.01], [0.038, 0.07], [0, 0.072]], 10), 'steel', [s * 0.1, -0.15, 0]); const b = bowModel(1, 0.42); b.position.set(0, -0.19, 0); m.add(b);
     return { update: (dt, t, s) => { const st = s?.stations?.find((q) => q.bowing); b.visible = !st; follow(arm.rotation, 'y', st ? (st.i ? 0.1 : -0.85) : 0.25 * Math.sin(t * 0.6), 10, dt); } };
   },
+  measure(g) { // brass rule along the mat, with a little lamp
+    g.position.set(STATIONS[0].x - 0.96, 0.02, STATIONS[0].z - 0.05); put(g, geo.box(0.1, 0.02, 1.9, 0.006), 'brass', [0, 0.02, 0]); for (let i = 0; i < 20; i++) put(g, geo.box(i % 5 ? 0.04 : 0.075, 0.004, 0.009, 0), 'black', [0.01, 0.032, -0.9 + i * 0.095]); const s = group(g, 0, 0.05, 0.4); put(s, geo.box(0.15, 0.05, 0.08, 0.015), 'red'); put(s, geo.ball(0.026, 2), glow('#8fe39a', 1.2), [0, 0.04, 0]); return {};
+  },
+  corner(g) { // two brass paddles that fold the ends in
+    const P = [-1, 1].map((s) => { const a = group(g, STATIONS[0].x + s * 0.98, 0.02, STATIONS[0].z + 0.84); foot(a, 0.1, 'iron', 0, 0, 0.07); const f = group(a, 0, 0.1, 0); joint(f, 0.045, 0.07); put(f, geo.box(0.035, 0.03, 0.34, 0.01), 'steel', [0, 0, -0.17]); put(f, geo.slab([[-0.12, 0], [0.12, 0], [0, 0.14]], 0.022, 0.008), 'brass', [0, 0, -0.36], [HALF, 0, 0]); return { f, s }; });
+    return { update: (dt, t, s) => { const st = s?.stations?.[0], on = st?.gift && s.stage?.(st) === 'ends'; for (const q of P) follow(q.f.rotation, 'y', on ? q.s * (0.9 + Math.sin(t * 9) * 0.35) : q.s * 0.1, 10, dt); } };
+  },
+  ribbon(g) { // a reel on a spring arm
+    g.position.set(RIBBON_HOME.x + 0.36, 0, RIBBON_HOME.z - 0.1); foot(g, 0.12, 'iron', 0, 0, 0.09); post(g, 0.62, 0.03, 'red', [0, 0.07, 0]); const a = group(g, 0, 0.7, 0); joint(a, 0.05, 0.08); boom(a, 0.4, 0.045, 0.03, 0.035, 'gold', false); const r = group(a, 0, 0.42, 0); put(r, geo.cyl(0.07, 0.07, 0.08, 18), ribbonMat(0), [0, 0, 0], [HALF, 0, 0]); for (const q of [-1, 1]) put(r, geo.cyl(0.095, 0.095, 0.012, 18), 'woodLight', [0, 0, q * 0.046], [HALF, 0, 0]);
+    a.rotation.z = 0.5; return { update: (dt, t, s) => { const on = s?.stations?.some((q) => q.ribboning); r.rotation.z += dt * (on ? 14 : 0.2); follow(a.rotation, 'z', on ? 1.1 : 0.5 + Math.sin(t) * 0.04, 9, dt); } };
+  },
+  cutter(g) { // motor that pulls and cuts the paper, on the end of the dispenser
+    g.position.set(STATIONS[0].x + 1.05, 0.03, ROLLS.z); housing(g, 0.2, 0.26, 0.3, 'red', [0, 0.14, 0]); const w = wheel(g, 0.085, 10, 0.03, 'brass', [0, 0.16, 0.17]), l = put(g, geo.ball(0.03, 2), glow('#7dff8a', 1.2), [0, 0.29, 0]); void l;
+    return { update: (dt, t, s) => { const st = s?.stations?.[0], on = st?.gift && s.papered && !s.papered(st); w.rotation.z -= dt * (on ? 10 : 0.3); } };
+  },
   double(g) { // sprung folding fingers at the two far corners of the mat
     for (const s of [-1, 1]) { const a = group(g, STATIONS[0].x + s * 1.02, 0.02, STATIONS[0].z - 0.98); foot(a, 0.1, 'iron', 0, 0, 0.07); const f = group(a, 0, 0.07, 0); f.rotation.z = s * 0.22; for (let i = 0; i < 6; i++) put(f, geo.torus(0.032, 0.009, 5, 12), 'steel', [0, 0.02 + i * 0.022, 0], [HALF, 0.15, 0]); put(f, geo.lathe([[0, 0], [0.028, 0], [0.022, 0.1], [0.03, 0.2], [0, 0.21]], 10), 'brass', [0, 0.12, 0]); const h = group(f, 0, 0.36, 0.01); put(h, geo.ball(0.075, 2), 'cream', [0, 0, 0], [0, 0, 0], [0.9, 1, 0.6]); for (let i = 0; i < 3; i++) put(h, geo.lathe([[0, 0], [0.024, 0.01], [0.022, 0.08], [0, 0.105]], 8), 'cream', [-s * 0.035, 0.035 - i * 0.04, 0.01], [0, 0, s * (HALF - 0.25 + i * 0.22)]); put(h, geo.lathe([[0, 0], [0.024, 0.01], [0.02, 0.06], [0, 0.082]], 8), 'cream', [0, 0.05, 0.01], [0, 0, s * 0.2]); put(f, geo.torus(0.045, 0.018, 6, 14), 'red', [0, 0.3, 0], [HALF, 0, 0]); } return {}; },
   taper(g) { // articulated tape arm behind the first station
@@ -122,6 +142,7 @@ const MACHINES = {
     for (const s of [-1, 1]) { const u = group(g, s * W, 0, -0.86); foot(u, 0.17, 'iron', 0, 0, 0.1); put(u, geo.box(0.17, 0.32, 0.2, 0.05), 'red', [0, 0.25, 0]); put(u, geo.box(0.185, 0.025, 0.215, 0.008), 'gold', [0, 0.37, 0]); put(u, geo.lathe([[0, 0], [0.075, 0], [0.085, 0.03], [0.05, 0.07], [0, 0.085]], 14), 'gold', [0, 0.41, 0]); for (const q of [-1, 1]) put(u, geo.ball(0.014, 1), 'brass', [q * 0.055, 0.16, 0.102]); }
     // the paper roll between them
     const roll = group(g, 0, 0.25, -0.86); put(roll, geo.lathe([[0.03, -R], [0.085, -R], [0.088, 0.1 - R], [0.088, R - 0.1], [0.085, R], [0.03, R]], 16), paperMat(0), [0, 0, 0], [0, 0, HALF]); for (const s of [-1, 1]) { put(roll, geo.lathe([[0, 0], [0.105, 0], [0.115, 0.012], [0.105, 0.03], [0, 0.03]], 18), 'brass', [s * R, 0, 0], [0, 0, -s * HALF]); put(roll, geo.cyl(0.022, 0.022, 0.24, 8), 'steel', [s * (R + 0.1), 0, 0], [0, 0, HALF]); } for (let i = 0; i < 4; i++) for (const s of [-1, 1]) put(roll, geo.box(0.012, 0.17, 0.02, 0.004), 'gold', [s * (R + 0.036), 0, 0], [(i * Math.PI) / 4, 0, 0]);
+    roll.visible = !!show;                   // at the bench it is fed from the dispenser itself
     const gear = wheel(g, 0.085, 10, 0.035, 'brass', [-W, 0.25, -0.735]), g2 = wheel(g, 0.085, 10, 0.035, 'brass', [W, 0.25, -0.735]), lamp = put(g, geo.ball(0.042, 2), glow('#7dff8a', 1.3), [-W, 0.51, -0.86]), light = halo(g, '#7dff8a', 0.42, [-W, 0.52, -0.8], 0.5);
     // sprung arms ending in white gloves: they lie along the edge of the mat and swing over it to fold
     const arms = [-1, 1].map((s) => { const a = group(g, s * W, 0.33, -0.76), sw = group(a); joint(sw, 0.05, 0.08, [0, 0, 0], 'iron'); put(sw, geo.lathe([[0, 0], [0.032, 0], [0.026, 0.12], [0.034, 0.16], [0.02, 0.2], [0.02, 0.4], [0, 0.4]], 10), 'steel', [0, 0, 0], [HALF, 0, 0]); for (let i = 0; i < 6; i++) put(sw, geo.torus(0.034, 0.008, 5, 12), 'brass', [0, 0, 0.2 + i * 0.026]); const h = group(sw, 0, 0, 0.42); put(h, geo.lathe([[0, 0], [0.05, 0], [0.056, 0.02], [0.05, 0.045], [0, 0.05]], 12), 'red', [0, 0, 0], [HALF, 0, 0]); put(h, geo.ball(0.078, 2), 'white', [0, 0, 0.1], [0, 0, 0], [0.5, 0.95, 1]); for (let i = 0; i < 3; i++) put(h, geo.lathe([[0, 0], [0.026, 0.01], [0.025, 0.075], [0, 0.1]], 8), 'white', [0, 0.045 - i * 0.045, 0.145], [HALF - (1 - i) * 0.2, 0, 0]); put(h, geo.lathe([[0, 0], [0.024, 0.01], [0.022, 0.06], [0, 0.082]], 8), 'white', [0, 0.05, 0.07], [0.45, 0, 0]); return { a, sw, s }; });

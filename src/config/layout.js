@@ -14,6 +14,9 @@ export const LEVER = { x: 4.26, z: -0.62 };
 // tape and bows sit in front of the mats, on the player's side, so nothing being wrapped is ever in the way
 export const TAPE_HOME = { x: 1.18, z: 1.86 };
 export const BOW_HOME = { x: 1.84, z: 1.86 };
+export const RIBBON_HOME = { x: 2.44, z: 1.86 };
+/** The paper dispenser behind each mat: its z, where the lip is, and how far toward the player an ideal sheet is pulled. */
+export const ROLLS = { z: -0.68, lip: -0.5, reach: 1.75 };
 export const TOOL_Z = -1.08;
 export const TOOL_X = { strap: -2.55, pad: -1.76, fish: -0.97, band: -0.18, bread: 0.61, cookie: 1.4, shield: 3.0 };
 /** The slide from the bench end to Santa's sack: a point for every 0..1, and the way it is heading there. */

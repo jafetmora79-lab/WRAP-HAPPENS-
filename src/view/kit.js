@@ -104,17 +104,29 @@ function motif(x, kind, r) {
   if (kind === 'flake') for (let i = 0; i < 6; i++) { x.save(); x.rotate((i * Math.PI) / 3); x.beginPath(); x.moveTo(0, 0); x.lineTo(0, -r); x.moveTo(0, -r * 0.55); x.lineTo(r * 0.3, -r * 0.85); x.moveTo(0, -r * 0.55); x.lineTo(-r * 0.3, -r * 0.85); x.stroke(); x.restore(); }
   if (kind === 'tree') { for (const [y, w] of [[-0.35, 0.5], [0.1, 0.7], [0.55, 0.9]]) { x.beginPath(); x.moveTo(0, (y - 0.65) * r); x.lineTo(w * r, y * r); x.lineTo(-w * r, y * r); x.fill(); } x.fillRect(-r * 0.12, r * 0.5, r * 0.24, r * 0.4); }
   if (kind === 'star') { x.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 - Math.PI / 2, q = i % 2 ? r * 0.42 : r; x.lineTo(Math.cos(a) * q, Math.sin(a) * q); } x.fill(); }
+  if (kind === 'bell') { x.beginPath(); x.moveTo(-r * 0.75, r * 0.45); x.quadraticCurveTo(-r * 0.45, r * 0.2, -r * 0.42, -r * 0.25); x.quadraticCurveTo(-r * 0.35, -r * 0.8, 0, -r * 0.8); x.quadraticCurveTo(r * 0.35, -r * 0.8, r * 0.42, -r * 0.25); x.quadraticCurveTo(r * 0.45, r * 0.2, r * 0.75, r * 0.45); x.closePath(); x.fill(); x.beginPath(); x.arc(0, r * 0.62, r * 0.17, 0, 7); x.fill(); x.beginPath(); x.arc(0, -r * 0.88, r * 0.12, 0, 7); x.stroke(); }
   if (kind === 'cane') { x.lineWidth = r * 0.36; x.rotate(0.35); x.beginPath(); x.moveTo(0, r); x.lineTo(0, -r * 0.4); x.arc(r * 0.4, -r * 0.4, r * 0.4, Math.PI, 0); x.stroke(); }
 }
-export const paperTexture = (i) => memo(`paper${i}`, () => canvasTexture(256, 256, (x, w) => {
-  const p = PAPERS[i];
-  x.fillStyle = p.base; x.fillRect(0, 0, w, w); x.fillStyle = x.strokeStyle = p.ink;
-  if (p.motif === 'stripe') { for (let k = -4; k < 9; k++) { x.save(); x.translate(k * 64, 0); x.transform(1, 0, -1, 1, 0, 0); x.fillRect(0, 0, 18, w); x.globalAlpha = 0.55; x.fillRect(30, 0, 5, w); x.restore(); } return; }
-  for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
-    const big = (a + b) % 2 === 0;
-    for (const [ox, oy] of [[0, 0], [256, 0], [0, 256], [256, 256]]) { x.save(); x.translate(a * 85.3 + 24 + ox * (a === 0 ? 1 : 0), b * 85.3 + 28 + oy * (b === 0 ? 1 : 0)); x.rotate((a * 7 + b * 3) % 5 * 0.12 - 0.2); if (big) motif(x, p.motif, 25); else { x.globalAlpha = 0.8; x.beginPath(); x.arc(0, 0, 6, 0, 7); x.fill(); } x.restore(); }
-  }
-}, { repeat: [1, 1] }));
+/** One tile of printed paper. A picture supplied under that paper's file name replaces the drawing as soon as it has loaded. */
+export const paperTexture = (i) => memo(`paper${i}`, () => {
+  const p = PAPERS[i], t = canvasTexture(1024, 1024, (x, W) => {
+    x.fillStyle = p.base; x.fillRect(0, 0, W, W); x.fillStyle = x.strokeStyle = p.ink;
+    const wrapAt = (cx, cy, r, fn) => { for (const ox of [-W, 0, W]) for (const oy of [-W, 0, W]) { if (cx + ox < -r || cx + ox > W + r || cy + oy < -r || cy + oy > W + r) continue; x.save(); x.translate(cx + ox, cy + oy); fn(); x.restore(); } };
+    if (p.motif === 'stripe') { for (let k = -4; k < 9; k++) { x.save(); x.translate(k * 256, 0); x.transform(1, 0, -1, 1, 0, 0); x.fillRect(0, 0, 72, W); x.globalAlpha = 0.55; x.fillRect(120, 0, 20, W); x.restore(); } for (let k = 0; k < 16; k++) { x.globalAlpha = 0.6; wrapAt((k % 4) * 256 + 200 - Math.floor(k / 4) * 256, Math.floor(k / 4) * 256 + 0, 30, () => { x.rotate(0.3); motif(x, 'star', 20); }); } }
+    else for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) {                       // a half-drop repeat, like real printed rolls
+      const cx = a * 256 + 128, cy = b * 256 + (a % 2 ? 128 : 0) + 64, turn = (((a * 7 + b * 3) % 5) - 2) * 0.13; wrapAt(cx, cy, 110, () => { x.rotate(turn); motif(x, p.motif, 74); }); x.globalAlpha = 0.75;
+      wrapAt(cx, cy + 128, 30, () => { x.beginPath(); x.arc(0, 0, 13, 0, 7); x.fill(); for (let k = 0; k < 4; k++) { x.beginPath(); x.arc(Math.cos(k * 1.571) * 30, Math.sin(k * 1.571) * 30, 5, 0, 7); x.fill(); } }); x.globalAlpha = 1;
+    }
+    x.globalAlpha = 0.05; for (let k = 0; k < 900; k++) { x.fillStyle = k % 2 ? '#fff' : '#000'; x.fillRect((k * 377.7) % W, (k * 211.3) % W, 3 + (k % 40), 1.5); } x.globalAlpha = 1;
+  }, { repeat: [1, 1] });
+  if (typeof __PAPER_FILES__ !== 'undefined' && __PAPER_FILES__.includes(`${p.file}.webp`)) fetch(`${import.meta.env.BASE_URL}assets/textures/wrapping/${p.file}.webp`).then((r) => r.blob()).then(createImageBitmap).then((im) => { t.image.getContext('2d').drawImage(im, 0, 0, 1024, 1024); t.needsUpdate = true; }).catch(() => {});
+  return t;
+});
+const fibre = () => memo('fibre', () => canvasTexture(256, 256, (x, w) => { x.fillStyle = '#d8d8d8'; x.fillRect(0, 0, w, w); for (let i = 0; i < 700; i++) { const v = 170 + ((i * 53) % 80); x.strokeStyle = `rgb(${v},${v},${v})`; x.globalAlpha = 0.4; x.beginPath(); const a = (i * 97.3) % w, b = (i * 61.7) % w; x.moveTo(a, b); x.lineTo(a + ((i * 13) % 18) - 9, b + ((i * 7) % 18) - 9); x.stroke(); } }, { repeat: [2, 2], srgb: false }));
+/** Wrapping paper as a folded sheet: print outside, warm unprinted stock inside. Flat shading keeps every crease a crease. */
+export const paperFront = (i) => memo(`pf${i}`, () => new THREE.MeshStandardMaterial({ map: paperTexture(i), roughnessMap: fibre(), roughness: 0.78, envMapIntensity: 0.55, flatShading: true, side: THREE.FrontSide }));
+export const paperReverse = () => memo('prev', () => new THREE.MeshStandardMaterial({ color: '#eee2c9', roughnessMap: fibre(), roughness: 1, envMapIntensity: 0.4, flatShading: true, side: THREE.BackSide }));
+export const paperEdge = () => memo('pedge', () => new THREE.LineBasicMaterial({ color: '#f3e8d2', transparent: true, opacity: 0.75 }));
 export const paperMat = (i) => memo(`pm${i}`, () => new THREE.MeshStandardMaterial({ map: paperTexture(i), roughness: 0.62, side: THREE.DoubleSide }));
 export const paperBack = () => memo('pback', () => new THREE.MeshStandardMaterial({ color: '#e9dcc0', roughness: 0.9, side: THREE.BackSide }));
 export const ribbonMat = (i) => memo(`rm${i}`, () => new THREE.MeshStandardMaterial({ color: PAPERS[i].ribbon, roughness: 0.66, envMapIntensity: 0.6, side: THREE.DoubleSide }));

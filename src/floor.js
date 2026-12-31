@@ -2,14 +2,14 @@
 import * as THREE from 'three';
 import { GiftView, makeModel } from './view/giftview.js';
 import { StationView, Flight } from './view/stationview.js';
-import { TOOL_MODEL, toolBin, tapeRoll, tapeStand, bowModel, mat_, Machines } from './view/props.js';
+import { TOOL_MODEL, toolBin, tapeRoll, tapeStand, bowModel, mat_, Machines, spool } from './view/props.js';
 import { Particles } from './view/fx.js';
 import { group, shadows, geo, put, canvasTexture } from './view/kit.js';
 import { onModel } from './view/assets.js';
 import { GIFTS, TOOLS, BY_HAND } from './config/gifts.js';
 import { PAPERS } from './config/palette.js';
 import { isCard } from './config/handling.js';
-import { STATIONS, TOOL_X, TOOL_Z, TAPE_HOME, BOW_HOME, BELT, CHUTE } from './config/layout.js';
+import { STATIONS, TOOL_X, TOOL_Z, TAPE_HOME, BOW_HOME, RIBBON_HOME, BELT, CHUTE } from './config/layout.js';
 import { damp, dist, clamp } from './core/util.js';
 import { S } from './sim/gift.js';
 
@@ -23,6 +23,7 @@ export class Floor {
     for (const id of Object.keys(TOOLS)) { const bin = group(root, TOOL_X[id], 0.1, TOOL_Z - 0.14); const box = toolBin(); bin.add(box); const m = shadows(TOOL_MODEL[id]()); m.position.set(0, 0.06, 0); bin.add(m); this.tools[id] = { id, bin, model: m, lift: 0, pulse: 0 }; }
     const ts = tapeStand(); ts.position.set(TAPE_HOME.x, 0, TAPE_HOME.z); root.add(ts); this.roll = shadows(tapeRoll()); this.roll.position.set(TAPE_HOME.x, 0.04, TAPE_HOME.z); root.add(this.roll);
     const bh = group(root, BOW_HOME.x, 0, BOW_HOME.z); bh.add(toolBin()); this.bows = [0, 1, 3].map((p, i) => { const b = bowModel(p, 0.72); b.position.set((i - 1) * 0.15, 0.09 + (i === 1 ? 0.1 : 0), (i % 2) * 0.08); b.rotation.y = i; bh.add(b); return b; }); this.bowBin = bh;
+    this.spool = group(root, RIBBON_HOME.x, 0, RIBBON_HOME.z); this.spool.add(shadows(spool(0, true)));
     this.stations = [0, 1].map((i) => new StationView(root, i)); for (const s of this.stations) s.cue = (k, o) => { this.sound(k === 'stamp' ? 'stamp' : 'punch'); if (k === 'stamp') this.stage.shake = Math.max(this.stage.shake, 0.14); else { o.getWorldPosition(V); this.fx.burst(V.x, V.y, V.z + 0.05, ['#efe3c8', PAPERS[s.pattern ?? 0].base], 4, { size: 0.035, up: 1, speed: 1 }); } };
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffdf94', transparent: true, opacity: 0, depthWrite: false, toneMapped: false })); this.ring.renderOrder = 2; root.add(this.ring);
     this.hand = group(root); this.hand.visible = false; this.ptr = new THREE.Vector3(0, 0.6, 1);
@@ -46,7 +47,7 @@ export class Floor {
 
   setHand(id) {
     if (this.handId === id) return; this.handId = id; this.hand.clear(); this.hand.visible = !!id;
-    if (id) { const m = id === 'bow' ? bowModel(this.shift.stations.find((s) => this.shift.stage(s) === 'bow')?.pattern ?? 0, 1.1) : shadows(TOOL_MODEL[id]()); this.hand.add(m); this.hand.position.copy(this.ptr); this.hand.position.y = 0.7; }
+    if (id) { const m = id === 'ribbon' ? shadows(spool(this.shift.stations.find((s) => this.shift.stage(s) === 'ribbon')?.pattern ?? 0)) : id === 'bow' ? bowModel(this.shift.stations.find((s) => this.shift.stage(s) === 'bow')?.pattern ?? 0, 1.1) : shadows(TOOL_MODEL[id]()); this.hand.add(m); this.hand.position.copy(this.ptr); this.hand.position.y = 0.7; }
   }
   /** Waggles the bin holding the right tool, so a wrong guess teaches something. */
   suggest(g) { if (this.tools[g.method]) this.tools[g.method].pulse = 1; this.view(g)?.react(0.7); }
@@ -85,7 +86,11 @@ export class Floor {
       case 'badTiming': this.sound('boing'); v?.react(1); this.float(this.above(g), { pufferfish: 'Too big!', umbrella: 'Close it first', hedgehog: 'Too spiky!' }[g.id] || 'Not now', 'bad'); break;
       case 'crack': this.sound('crack'); this.fx.burst(g.x, 0.6, g.z, ['#dff4fc', '#a9dcee'], 14, { size: 0.08 }); if (!d.left) this.float(this.above(g), 'Thawed'); break;
       case 'wokeUp': v?.clearAcc(); this.sound(g.def.audio); this.float(this.above(g), 'Finished the snack', 'bad'); break;
-      case 'placing': sv.begin(g, sh.stations[st]); break;
+      case 'placing': sv.begin(g, sh.stations[st], g.h.wrap === 'crate' ? null : v.skin(g.h.wrap === 'roll')); break;
+      case 'roll': this.sound('tick'); this.sound('rustle'); break;
+      case 'cut': sv.rolls.cutNow = d.r; sv.rolls.r = 0; sv.rolls.cut = 0; this.sound('slice'); break;
+      case 'paperShort': this.sound('wrong'); this.float(top(), 'Too short. Pull a longer sheet', 'bad'); break;
+      case 'ribbonStart': this.sound('ribbon'); break; case 'ribboned': sv.hold.ribbon = 0; this.sound('cinch'); break;
       case 'placed': this.sound(g.h.wrap === 'crate' ? 'card' : 'rustle'); this.sound('place'); break;
       case 'fold': this.sound(isCard(d.side) ? 'cardShut' : 'fold', d.side.charCodeAt(d.side.length - 1) % 4); break;
       case 'contained': this.sound('secure'); this.sound('rustle'); this.float(top(), 'Boxed!', 'good'); break;
@@ -121,7 +126,7 @@ export class Floor {
   deliver(d) {
     const v = this.view(d.gift); v?.dispose(); this.views.delete(d.gift.uid); this.sound('swoosh'); this.workshop.leverPull = 1; const pos = this.stationTop(d.station);
     const box = this.stations[d.station].release(); if (box) this.flights.push(new Flight(this.root, box, 1, () => { this.workshop.load(d.pattern); }));
-    this.float(pos, `+${d.coins}`, d.perfect ? 'coin perfect' : 'coin'); this.sound('coin', Math.min(8, d.combo)); if (d.perfect) { this.sound('perfect'); }
+    this.float(pos, `+${d.coins}`, d.perfect ? 'coin perfect' : 'coin'); if (d.quality) this.float({ x: pos.x, y: pos.y - 0.35, z: pos.z }, `${d.quality.say}`, d.quality.score >= 70 ? 'good' : d.quality.score < 50 ? 'bad' : ''); this.sound('coin', Math.min(8, d.combo)); if (d.perfect) { this.sound('perfect'); }
     if (d.express) this.float({ ...pos, y: pos.y + 0.5 }, 'Express!', 'good'); if (d.rose) this.sound('combo', d.combo > 9 ? 3 : 1);
     this.fx.burst(pos.x, pos.y, pos.z, ['#e8b53a', '#ffd76a'], d.perfect ? 16 : 8, { size: 0.07, up: 3.4 }); if (!this.quiet) this.workshop.incident(++this.days);
   }
@@ -143,15 +148,15 @@ export class Floor {
     for (const [uid, v] of this.views) {
       const g = v.g; if (g.state === S.DISPATCHED || !sh.gifts.includes(g)) { v.dispose(); this.views.delete(uid); this.bubbles.get(uid)?.removeFromParent(); this.bubbles.delete(uid); continue; }
       const sv = g.station && this.stations[g.station.i], on = sv?.parcel && g.station.gift === g;
-      v.update(dt, on && !g.tween ? sv.fit(v.size, v.reach, g.pose.fall) : null); if (on && !g.tween) { v.root.position.x += sv.pkg.position.x; v.root.position.y += sv.pkg.position.y; v.root.rotation.y += sv.pkg.rotation.y; } v.root.visible = v.root.visible && !(on && (sv.wrapped || (g.contained && sv.lid > 0.98)));
+      v.update(dt, on && !g.tween ? sv.fit(v.size) : null); if (on && !g.tween) { v.root.position.x += sv.pkg.position.x; v.root.position.y += sv.pkg.position.y; v.root.rotation.y += sv.pkg.rotation.y; } v.root.visible = v.root.visible && !(on && (sv.wrapped || (g.contained && sv.lid > 0.98)));
       if (v.treat) v.treat.visible = (!on || v.meal?.air > 0) && g.anim !== 'struggle' && g.state !== S.HELD;
       this.bubble(g, !this.quiet && !g.secured && (!g.def.tame || g.thaw > 0) && (g.state === S.ACTIVE || g.state === S.ON_STATION) && (hover === g || this.known(g.id) < 2 || g.thaw > 0));
     }
     for (const [uid, b] of this.bubbles) if (!this.views.has(uid)) { b.removeFromParent(); this.bubbles.delete(uid); }
     for (const sv of this.stations) {
       const st = sh.stations[sv.i]; sv.root.visible = !!st; if (!st) continue;
-      if (sv.preview) { const g = sv.preview; if (st.gift === g || g.state !== S.HELD) { if (st.gift !== g) sv.release()?.removeFromParent(); sv.preview = null; } else { sv.open = 1; for (const id of Object.keys(st.gift ? {} : sv.parcel.panels)) if (isCard(id)) sv.parcel.panels[id].shape(0); else sv.parcel.panels[id].root.visible = false; sv.parcel.base.visible = false; continue; } }
-      sv.update(dt, st, sh.stage(st), sh.open(st), { hint: aid && !this.quiet ? 1 : 0 });
+      if (sv.preview) { const g = sv.preview; if (st.gift === g || g.state !== S.HELD) { if (st.gift !== g) sv.release()?.removeFromParent(); sv.preview = null; } else { sv.open = 1; for (const id of Object.keys(st.gift ? {} : sv.parcel.panels)) if (isCard(id)) sv.parcel.panels[id].shape(0); sv.parcel.sheet.root.visible = false; continue; } }
+      sv.update(dt, st, sh.stage(st), sh.open(st), { hint: aid && !this.quiet ? 1 : 0, papered: !!st.gift && sh.papered(st), rolls: { pattern: st.pattern, can: sh.canPull(st), guide: sh.level('measure') || sh.level('cutter'), loose: st.sheet && !(st.gift && !st.gift.tween && sh.papered(st)) ? sh.sheetRatio(st) : 0, busy: sv.pulling, hot: sv.hotRoll } });
     }
     this.flights = this.flights.filter((f) => !f.update(dt));
     this.machines.update(dt, sh); this.fx.update(dt);
@@ -163,7 +168,7 @@ export class Floor {
       t.model.position.x = damp(t.model.position.x, (dx / d) * pull + (metal ? Math.sin(performance.now() / 30) * 0.012 : 0), 8, dt); t.model.position.z = damp(t.model.position.z, (dz / d) * pull, 8, dt); t.model.position.y = 0.06 + t.lift * 0.12 + Math.abs(Math.sin(t.pulse * 14)) * 0.22 * t.pulse; t.model.rotation.y = t.lift * 0.35 + Math.sin(t.pulse * 26) * 0.4 * t.pulse; t.model.scale.setScalar((this.handId === t.id ? 0.55 : 1) * (1 + t.lift * 0.1)); t.model.visible = true;
       if (t.fall > 0) { const k = 1 - t.fall, out = Math.min(1, k * 4), home = clamp((k - 0.78) / 0.22, 0, 1), e = out * (1 - home); t.model.position.x += t.dir * 0.5 * e; t.model.position.z += 0.22 * e; t.model.position.y += Math.abs(Math.sin(k * 26)) * 0.22 * Math.max(0, 1 - k * 2.4) + Math.sin(home * Math.PI) * 0.3; t.model.rotation.z = -t.dir * 1.5 * e; } else t.model.rotation.z = 0;
     }
-    this.bowBin.scale.setScalar(damp(this.bowBin.scale.x, hover === 'bow' ? 1.08 : 1, 14, dt));
+    this.bowBin.scale.setScalar(damp(this.bowBin.scale.x, hover === 'bow' ? 1.08 : 1, 14, dt)); this.spool.scale.setScalar(damp(this.spool.scale.x, hover === 'ribbon' ? 1.08 : 1, 14, dt));
     this.tapeMotion(dt, sh);
     if (this.hand.visible) { const h = this.hand.position; h.x = damp(h.x, this.ptr.x, 24, dt); h.z = damp(h.z, this.ptr.z, 24, dt); h.y = damp(h.y, 0.62, 12, dt); this.hand.rotation.z = damp(this.hand.rotation.z, (this.ptr.x - h.x) * -1.2, 12, dt); }
   }
@@ -171,7 +176,7 @@ export class Floor {
   tapeMotion(dt, sh) {
     const r = this.roll, wheel = r.children[0], C = 0.21, h = sh.tape.holder; let x = TAPE_HOME.x, y = 0.04, z = TAPE_HOME.z, k = 9, yaw = 0, pay = false;
     if (h) { const v = this.view(h); if (v) { v.mouth(V); x = V.x; y = V.y - 0.2; z = V.z; k = 26; } }
-    else { const st = sh.stations.find((s) => s.taping && !s.autoTape), sv = st && this.stations[st.i], q = this.tapeHead || (st && sv.rollAt(st.tapes, sv.hold.from ? 1 - st.tapeT : st.tapeT)); if (q) { ({ x, z } = q); y = q.y - (q.stuck ? C : 0.12); yaw = q.yaw || 0; k = 34; pay = !!q.stuck; } }
+    else { const st = sh.stations.find((s) => s.taping && !s.autoTape), sv = st && this.stations[st.i], q = this.tapeHead || (st && sv.rollAt(st.tapes, sv.hold.u, (sv.hold.from ? -1 : 1) * (st.tapeT * 2 - 1))); if (q) { ({ x, z } = q); y = q.y - (q.stuck ? C : 0.12); yaw = q.yaw || 0; k = 34; pay = !!q.stuck; } }
     const p = r.position, ox = p.x, oy = p.y, oz = p.z; p.set(damp(p.x, x, k, dt), damp(p.y, y, k, dt), damp(p.z, z, k, dt)); r.rotation.y = damp(r.rotation.y, yaw, 14, dt);
     if (pay && this.paying) { const along = yaw ? p.y - oy : p.x - ox; wheel.rotation.z -= clamp(along, -0.2, 0.2) / 0.175; } this.paying = pay;
   }

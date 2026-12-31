@@ -6,10 +6,11 @@ import { MODIFIERS, compatible, modAllowed } from '../config/modifiers.js';
 import { ECONOMY, TIMING, comboMultiplier } from '../config/economy.js';
 import { NIGHTS, ENDLESS, PACE, RUSH } from '../config/nights.js';
 import { BELT, SLOTS, BASE_SLOTS, HOLDING_SLOTS, STATIONS, ROAM } from '../config/layout.js';
-import { PROFILES, OPPOSITE, flapsOf, isCard } from '../config/handling.js';
+import { planOf, paperFor, PAPER, OPPOSITE, flapsOf, isCard } from '../config/handling.js';
 import { Table, contact } from './physics.js';
 import { KIDS, ORDERS } from '../config/orders.js';
 import { Gift, S } from './gift.js';
+import { judge, freshMarks } from './quality.js';
 import { CONTROLLERS, faceStep, flee } from './behaviors.js';
 
 const STILL = { x: 0, z: 0 }, HOLD_Y = 0.5;
@@ -29,6 +30,7 @@ export class Shift extends Emitter {
     // each retry of the same night quietly trims the quota, so nobody gets walled
     this.quota = Math.ceil(this.cfg.quota * Math.max(0.7, 1 - 0.08 * retries));
     this.gifts = [];
+    this.rolls = [night % 6, (night + 2) % 6];       // which paper each dispenser has at the front
     this.stations = STATIONS.slice(0, 1 + this.level('station')).map((_, i) => this.freshStation(i));
     this.tape = { holder: null, held: false };     // held: the player has it in hand
     this.offer = null;                              // {tool, x, z}: food being waved about
@@ -48,21 +50,27 @@ export class Shift extends Emitter {
   }
   level(id) { return this.up[id] || 0; }
   shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = this.rng.int(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-  freshStation(i, g = null) {
+  freshStation(i, g = null, sheet = null) {
     const wrap = g ? g.h.wrap : 'box', flaps = Object.fromEntries((g ? flapsOf(wrap) : []).map((s) => [s, { t: 0, on: false }]));
-    return { i, gift: g, wrap, flaps, torn: {}, rage: 0, wind: 0, carried: false, tapes: 0, tapeT: 0, taping: false, autoTape: false, queueTape: false, bowT: 0, bowing: false, bowed: false, hp: 0, block: 0, auto: 0, time: 0, pattern: 0, wait: 0 };
+    return { i, gift: g, wrap, flaps, sheet, ribboned: false, ribboning: false, ribbonT: 0, top: null, torn: {}, rage: 0, wind: 0, carried: false, tapes: 0, tapeT: 0, taping: false, autoTape: false, queueTape: false, bowT: 0, bowing: false, bowed: false, hp: 0, block: 0, auto: 0, time: 0, pattern: this.rolls[i], wait: 0 };
   }
 
   // ------------------------------------------------------------------ queries
-  /** empty, then the profile's own stages (lid, sides, ends, gather, roll, twist, neck, strips), then tape, bow, done. */
+  /** The step of its profile a present is waiting for, or null when the paper is done with. */
+  step(st) { const g = st.gift; return g ? g.plan.find((q) => (q.name === 'lid' ? !g.contained : q.name === 'tape' ? st.tapes < q.tapes : q.ids.some((s) => !st.flaps[s].on))) ?? null : null; }
+  /** empty, (lid,) paper, then the profile's own stages (sides, ends, gather, roll, twist, neck) with tape in between, ribbon, bow, done. */
   stage(st) {
-    const g = st.gift; if (!g) return 'empty';
-    for (const [name, ids] of PROFILES[st.wrap].stages) if (name === 'lid' ? !g.contained : ids.some((s) => !st.flaps[s].on)) return name;
-    if (st.tapes < g.tapeNeeded) return 'tape';
-    return st.bowed ? 'done' : 'bow';
+    if (!st.gift) return 'empty'; const s = this.step(st); if (s?.name === 'lid') return 'lid'; if (!this.papered(st)) return 'paper';
+    return s ? s.name : st.bowed ? 'done' : st.ribboned ? 'bow' : 'ribbon';
   }
+  /** How much paper the present on (or on its way to) this mat should get. */
+  paperGoal(st) { const g = st.gift ?? this.gifts.find((q) => q.state === S.HELD) ?? this.gifts.find((q) => q.state === S.SECURED); return g ? paperFor(g.h, g.scale) : 2.7; }
+  /** The sheet on the mat, as a share of the ideal length. */
+  sheetRatio(st) { return st.sheet ? st.sheet.len / this.paperGoal(st) : 0; }
+  papered(st) { return !!st.sheet && (!st.gift || this.sheetRatio(st) >= PAPER.short); }
+  canPull(st) { return !this.papered(st) && !st.gift?.tween && st.block <= 0 && !Object.entries(st.flaps).some(([k, f]) => !isCard(k) && f.on); }
   /** The flaps that can be folded right now. */
-  open(st) { const n = this.stage(st), row = PROFILES[st.wrap].stages.find((q) => q[0] === n); return st.gift && row ? row[1].filter((s) => !st.flaps[s].on) : []; }
+  open(st) { const s = this.step(st); return s && (s.name === 'lid' || this.papered(st)) ? s.ids.filter((k) => !st.flaps[k].on) : []; }
   slotPos(g) { return SLOTS[g.slot] ?? SLOTS[0]; }
   get benchCap() { return Math.min(BASE_SLOTS + HOLDING_SLOTS, this.cfg.bench + this.level('holding')); }
   get benchCount() { return this.gifts.filter((g) => g.onBench).length; }
@@ -150,7 +158,7 @@ export class Shift extends Emitter {
     if (this.tape.holder === g) return false;
     if (g.misses(at)) return false; const ouch = g.hurts(at); if (ouch) { this.emit('ouch', { gift: g, kind: ouch, at }); return false; }
     g.from = g.station ? null : { x: g.x, z: g.z };
-    if (g.station) { const st = g.station; if (Object.values(st.flaps).some((f) => f.on) || Object.values(st.torn).some(Boolean)) this.emit('unwrapped', { station: st.i, gift: g }); Object.assign(st, this.freshStation(st.i)); g.station = null; if (g.slot < 0) g.slot = this.takeSlot(g); }
+    if (g.station) { const st = g.station; if (Object.values(st.flaps).some((f) => f.on) || Object.values(st.torn).some(Boolean)) this.emit('unwrapped', { station: st.i, gift: g }); Object.assign(st, this.freshStation(st.i, null, Object.values(st.torn).some(Boolean) ? null : st.sheet)); g.station = null; g.marks = freshMarks(); if (g.slot < 0) g.slot = this.takeSlot(g); }
     g.tween = null; g.kin = false; g.want = null; g.vx = g.vz = g.vy = 0; g.b.grip = 0; g.b.squirm = false; g.to(S.HELD); g.anim = g.secured ? 'held' : 'struggle'; this.emit('grab', { gift: g });
     return true;
   }
@@ -173,7 +181,7 @@ export class Shift extends Emitter {
   /** Puts a present on a station by itself. */
   place(g, st = this.freeStation()) {
     if (!st || st.gift || ![S.HELD, S.SECURED, S.ACTIVE].includes(g.state)) return false;
-    Object.assign(st, this.freshStation(st.i, g)); g.station = st; g.slot = -1; st.hp = this.level('paper'); st.pattern = this.rng.int(5);
+    Object.assign(st, this.freshStation(st.i, g, st.sheet)); g.station = st; g.slot = -1; st.hp = this.level('paper'); g.marks = freshMarks(); if (st.sheet) { st.pattern = st.sheet.pattern; if (this.sheetRatio(st) < PAPER.short) this.emit('paperShort', { station: st.i, gift: g }); else g.marks.paper = this.sheetRatio(st); }
     g.kin = false; g.want = null; g.vx = g.vy = g.vz = 0; g.anim = g.secured ? 'held' : 'look'; g.to(S.ON_STATION);
     this.emit('placing', { gift: g, station: st.i });
     const p = STATIONS[st.i], far = dist(g, p);
@@ -181,7 +189,15 @@ export class Shift extends Emitter {
     return true;
   }
   /** Folds exactly the flap that was asked for, or nothing. `from` is the progress a drag already made. */
-  fold(st, side, from = 0) {
+  /** Puts another roll at the front of the dispenser. */
+  pickRoll(st, pattern) { if (!this.canPull(st)) return false; this.rolls[st.i] = pattern; st.pattern = pattern; this.emit('roll', { station: st.i, pattern }); return true; }
+  /** Cuts a sheet of `r` times the ideal length. Too short for the present on the mat: it stays where it is until a new one is pulled. */
+  cutPaper(st, r = 1, auto = false) {
+    if (!this.canPull(st) || r < 0.2) return false; r = Math.min(r, PAPER.max); const [a, b] = PAPER.snap; if (r >= a && r <= b) r = 1;
+    st.sheet = { len: r * this.paperGoal(st), pattern: st.pattern }; st.auto = 0; const g = st.gift, ok = this.papered(st); if (g) g.marks.paper = auto ? null : r;
+    this.emit('cut', { station: st.i, gift: g, r, ok, auto }); if (!ok) this.emit('paperShort', { station: st.i, gift: g }); return ok;
+  }
+  fold(st, side, from = 0, mark = 1) {
     const g = st.gift;
     if (!g || st.block > 0 || g.tween || g.state === S.NEUTRALIZING || st.torn[side] || !this.open(st).includes(side)) return false;
     if (!isCard(side) && !g.secured) {
@@ -190,37 +206,40 @@ export class Shift extends Emitter {
       if (g.def.id === 'pufferfish') { if (g.b.phase === 'big') { this.stretch(st, g); return false; } }
       else if (!g.h.regions) { this.burst(st); return false; }
     }
-    const go = (s) => { const f = st.flaps[s]; f.on = true; f.t = Math.max(f.t, from); this.emit('fold', { station: st.i, side: s, gift: g }); };
+    const go = (s) => { const f = st.flaps[s]; f.on = true; st.top = s; f.t = Math.max(f.t, from); if (!isCard(s) && mark !== null) g.marks.folds[s] = mark; this.emit('fold', { station: st.i, side: s, gift: g }); };
     go(side);
     const pair = OPPOSITE[side]; if (this.level('double') && this.open(st).includes(pair) && !st.torn[pair] && !g.bare.some((r) => g.h.regions[r].flap === pair)) go(pair);
     g.to(S.FOLDING);
-    if (!g.secured && !g.h.regions && !isCard(side) && this.stage(st) === 'tape') this.secure(g);
     return true;
   }
   /** Paper that can still be opened again: the folds made last, until the first strip of tape. */
   undoable(st) {
-    const g = st.gift; if (!g || g.tween || st.block > 0 || st.tapes || st.taping || st.queueTape || g.state === S.NEUTRALIZING || (this.level('wrapper') && st.i === 0)) return [];
-    const row = PROFILES[st.wrap].stages.filter(([, ids]) => ids.some((s) => st.flaps[s].on)).pop(); return row ? row[1].filter((s) => st.flaps[s].on && !isCard(s)) : [];
+    const g = st.gift; if (!g || g.tween || st.block > 0 || st.taping || st.queueTape || st.ribboned || st.ribboning || g.state === S.NEUTRALIZING || (this.level('wrapper') && st.i === 0)) return [];
+    const row = g.plan.filter((q) => q.ids.some((s) => st.flaps[s].on)).pop(); return row && st.tapes <= row.tapes ? row.ids.filter((s) => st.flaps[s].on && !isCard(s)) : [];
   }
-  unfold(st, side, from = 1) { if (!this.undoable(st).includes(side)) return false; const f = st.flaps[side]; f.on = false; f.t = Math.min(f.t, from); this.emit('unfold', { station: st.i, side, gift: st.gift }); return true; }
+  unfold(st, side, from = 1) { if (!this.undoable(st).includes(side)) return false; const f = st.flaps[side]; f.on = false; f.t = Math.min(f.t, from); if (st.gift.state === S.SEALED) st.gift.to(S.FOLDING); this.emit('unfold', { station: st.i, side, gift: st.gift }); return true; }
   /** Something sharp goes through the paper: this flap has to be patched with tape before it will hold. */
-  puncture(st, side, region) { st.torn[side] = true; st.flaps[side].t = Math.max(st.flaps[side].t, 0.6); st.gift.mistakes++; this.stats.tears++; this.emit('punctured', { station: st.i, side, region, gift: st.gift }); }
+  puncture(st, side, region) { st.torn[side] = true; st.flaps[side].t = Math.max(st.flaps[side].t, 0.6); st.gift.mistakes++; this.stats.tears++; st.gift.marks.patches++; this.emit('punctured', { station: st.i, side, region, gift: st.gift }); }
   patch(st, side) {
     if (!st.torn[side]) return false; if (this.tape.holder) { this.emit('noTape', { station: st.i, holder: this.tape.holder }); return 'stolen'; }
     st.torn[side] = false; this.emit('patched', { station: st.i, side }); return true;
   }
   /** Something swelled up inside unfinished paper. */
   stretch(st, g) { const on = Object.values(st.flaps).filter((f) => f.on); if (!on.length && !(st.flaps && Object.values(st.flaps).some((f) => f.t > 0.3))) return; on.forEach((f) => (f.on = false)); st.block = 0.5; g.mistakes++; this.stats.tears++; this.emit('paperTorn', { station: st.i, cause: 'stretch', gift: g }); }
-  applyTape(st, from = 0) {
+  applyTape(st, from = 0, mark = 1) {
     if (this.stage(st) !== 'tape' || st.taping || st.block > 0) return false;
     if (this.tape.holder) { this.emit('noTape', { station: st.i, holder: this.tape.holder }); return 'stolen'; }
-    if (Object.values(st.flaps).some((f) => f.t < 0.6)) { st.queueTape = true; return true; }
-    st.taping = true; st.tapeT = from; this.emit('tapeStart', { station: st.i });
+    if (Object.values(st.flaps).some((f) => f.on && f.t < 0.6)) { st.queueTape = true; return true; }
+    st.taping = true; st.tapeT = from; if (mark !== null) st.gift.marks.tapes.push(mark); this.emit('tapeStart', { station: st.i });
     return true;
   }
-  applyBow(st) {
+  applyRibbon(st, from = 0, mark = 1) {
+    if (this.stage(st) !== 'ribbon' || st.ribboning || st.block > 0 || st.gift.state !== S.SEALED) return false;
+    st.ribboning = true; st.ribbonT = from; if (mark !== null) st.gift.marks.finish.push(mark); this.emit('ribbonStart', { station: st.i }); return true;
+  }
+  applyBow(st, mark = 1) {
     if (this.stage(st) !== 'bow' || st.bowing) return false;
-    st.bowing = true; st.bowT = 0; this.emit('bowStart', { station: st.i });
+    st.bowing = true; st.bowT = 0; if (mark !== null) st.gift.marks.finish.push(mark); this.emit('bowStart', { station: st.i });
     return true;
   }
   dispatch(st) {
@@ -228,12 +247,11 @@ export class Shift extends Emitter {
     if (this.stage(st) !== 'done' || g.state !== S.DECORATED || this.over) return false;
     if (this.jam > 0) { this.emit('jammed', { station: st.i }); return 'jammed'; }
     if (!g.to(S.DISPATCHED)) return false;                    // the only road to a reward, and it runs once per present
-    const R = ECONOMY, par = R.perfectPar + Object.keys(st.flaps).length * R.perfectFlap + (g.tapeNeeded - 1) * 3;
-    const perfect = g.mistakes === 0 && st.time <= par;
+    const R = ECONOMY, quality = judge(g), perfect = quality.score >= 95;
     this.combo++; this.comboT = R.comboTimeout;
     const mult = comboMultiplier(this.combo), rose = mult > comboMultiplier(this.combo - 1);
     let coins = (g.def.reward ?? R.reward[g.def.difficulty]) * (1 + 0.1 * this.level('bonus'));
-    if (perfect) coins *= 1 + R.perfectBonus + 0.15 * this.level('quality');
+    coins *= quality.pay + (perfect ? 0.15 * this.level('quality') : 0);
     let express = null;
     for (const m of g.mods) {
       if (m === 'express') { express = g.expressT > 0; if (express) coins *= MODIFIERS.express.reward; }
@@ -250,7 +268,7 @@ export class Shift extends Emitter {
     const pattern = st.pattern, wrap = st.wrap;
     Object.assign(st, this.freshStation(st.i));
     if (this.endless) this.timeLeft = Math.min(this.totalTime, this.timeLeft + Math.max(ENDLESS.timeFloor, ENDLESS.timePerDelivery - ENDLESS.timeDecay * s.delivered));
-    this.emit('delivered', { gift: g, station: st.i, coins, perfect, combo: this.combo, mult, rose, express, pattern, wrap });
+    this.emit('delivered', { gift: g, station: st.i, coins, perfect, quality, combo: this.combo, mult, rose, express, pattern, wrap });
     if (!this.quotaMet && this.quota && s.delivered >= this.quota) { this.quotaMet = true; this.emit('quota', {}); }
     return true;
   }
@@ -277,8 +295,8 @@ export class Shift extends Emitter {
   /** An angry animal comes out through the cardboard. */
   breakout(st) { const g = st.gift, spiky = g.def.id === 'hedgehog'; this.countEscape(g); this.spring(st, 4.2); st.block = 0.5; this.stats.tears++; flee(g, this); this.emit('breakout', { gift: g, station: st.i, spiky }); }
   /** Off the station in one jump, to the farthest clear spot around. */
-  spring(st, vy) {
-    const g = st.gift, p = STATIONS[st.i]; Object.assign(st, this.freshStation(st.i)); g.station = null; g.slot = this.takeSlot(g); g.tween = null; g.x = p.x; g.z = p.z; g.y = 0.35; g.to(S.ESCAPING); g.anim = 'jump';
+  spring(st, vy, keep) {
+    const g = st.gift, p = STATIONS[st.i]; Object.assign(st, this.freshStation(st.i, null, keep ? st.sheet : null)); g.station = null; g.slot = this.takeSlot(g); g.tween = null; g.x = p.x; g.z = p.z; g.y = 0.35; g.to(S.ESCAPING); g.anim = 'jump';
     const to = this.farFrom(g, p) || this.table.free(p.x - 1.4, p.z, g.r, this.bodies, g) || this.slotPos(g); g.leap(to.x, to.z, vy); g.b.ready = false; g.b.warn = 0;
   }
   leaveDesk(g) {
@@ -292,18 +310,21 @@ export class Shift extends Emitter {
       this.gifts.splice(this.gifts.indexOf(g), 1); this.gifts.push(g);
     });
   }
+  sealed(st) { return [S.SEALED, S.DECORATED].includes(st.gift?.state); }
   damage(st, cause, g) {
-    if (st.block > 0 || st.tapes >= st.gift.tapeNeeded) return;           // sealed while it was winding up: too late
+    if (st.block > 0 || this.sealed(st)) return;           // sealed while it was winding up: too late
     if (st.hp > 0) { st.hp--; this.emit('paperHeld', { station: st.i, cause, gift: g, left: st.hp }); return; }
     const last = Object.keys(st.flaps).reverse().find((s) => !isCard(s) && st.flaps[s].on);
-    if (last) st.flaps[last].on = false;
-    st.taping = st.autoTape = st.queueTape = false; st.tapeT = 0; st.block = 0.7; st.hp = this.level('paper'); st.gift.mistakes++; this.stats.tears++;
+    if (last) this.undo(st, last);
+    st.taping = st.autoTape = st.queueTape = false; st.tapeT = 0; st.block = 0.7; st.hp = this.level('paper'); st.gift.mistakes++; st.gift.marks.patches++; this.stats.tears++;
     this.emit('paperTorn', { station: st.i, cause, gift: g });
   }
+  /** A flap comes loose again, and any tape that was on it. */
+  undo(st, side) { st.flaps[side].on = false; st.tapes = Math.min(st.tapes, st.gift.plan.find((q) => q.ids.includes(side)).tapes); }
   /** The raccoon undoes one thing at a time: first the bow, then a strip of tape. */
   loosen(st, g) {
-    st.gift.mistakes++; const bow = st.bowed || st.bowing;
-    if (bow) { st.bowed = st.bowing = false; st.bowT = 0; st.gift.to(S.SEALED); } else { st.taping = false; st.tapeT = 0; st.tapes = Math.max(0, st.tapes - 1); st.gift.to(S.FOLDING); }
+    st.gift.mistakes++; const bow = st.bowed || st.bowing || st.ribboned;
+    if (bow) { st.bowed = st.bowing = st.ribboned = st.ribboning = false; st.bowT = st.ribbonT = 0; st.gift.to(S.SEALED); } else { st.taping = st.ribboning = false; st.tapeT = st.ribbonT = 0; if (st.tapes && st.gift.plan.at(-1).name === 'tape') st.tapes--; else this.undo(st, st.gift.plan.at(-1).ids.at(-1)); st.gift.to(S.FOLDING); }
     this.emit('reopened', { station: st.i, gift: g, what: bow ? 'bow' : 'tape' });
   }
   jamChute(g) { this.jam = 3; this.emit('jam', { gift: g }); }
@@ -421,7 +442,7 @@ export class Shift extends Emitter {
     if (st && !g.secured && !g.tween && !g.thaw && !frozenTime && (g.state === S.ON_STATION || g.state === S.FOLDING)) {
       c.inside?.(g, dt, this, st);
       if (st.wrap === 'crate') this.stepRage(st, dt * g.speed);
-      else if (!g.b.down && g.t > g.h.restless / g.speed && !Object.values(st.flaps).some((f) => f.on)) { this.spring(st, 2.6); this.emit('hopOff', { gift: g }); }
+      else if (!g.b.down && g.t > g.h.restless / g.speed && !Object.values(st.flaps).some((f) => f.on)) { this.spring(st, 2.6, true); this.emit('hopOff', { gift: g }); }
     }
     if (g.secured) { g.pose.open += (0 - g.pose.open) * Math.min(1, dt * 14); g.pose.inflate = g.pose.open * ((g.def.params.grow ?? 1) - 1); }
     if (g.body) g.pose.moving = Math.hypot(g.vx, g.vz) > 0.08 ? 1 : 0;
@@ -443,15 +464,17 @@ export class Shift extends Emitter {
     if (!g || g.tween) return;
     if (g.secured) { st.time += dt; st.rage = Math.max(0, st.rage - dt); }
     const stage = this.stage(st);
-    const folded = Object.values(st.flaps).every((f) => f.on && f.t > 0.95);
+    const folded = Object.values(st.flaps).every((f) => !f.on || f.t > 0.95) && stage !== 'paper';
     if (stage === 'lid' && g.secured && Object.keys(st.flaps).every((k) => !isCard(k) || st.flaps[k].t > 0.97 && st.flaps[k].on)) { g.contained = true; st.auto = 0; this.emit('contained', { station: st.i, gift: g }); return; }
     if (st.queueTape && stage === 'tape') { if (folded) { st.queueTape = false; this.applyTape(st); } }
     if (st.taping && stage !== 'tape') { st.taping = st.autoTape = false; st.tapeT = 0; }
     if (st.taping) {
       const auto = st.autoTape;
       st.tapeT += dt / (auto ? TIMING.autoTape : TIMING.tape * (1 - 0.2 * this.level('tape')));
-      if (st.tapeT >= 1) { st.taping = false; st.tapeT = 0; st.tapes++; st.autoTape = false; this.emit('taped', { station: st.i, left: g.tapeNeeded - st.tapes }); if (st.tapes >= g.tapeNeeded) { g.to(S.FOLDING); g.to(S.SEALED); this.emit('sealed', { station: st.i, gift: g }); } }
+      if (st.tapeT >= 1) { st.taping = false; st.tapeT = 0; st.tapes++; st.autoTape = false; this.emit('taped', { station: st.i, left: this.step(st)?.name === 'tape' ? 1 : 0 }); }
     }
+    if (folded && !this.step(st) && !this.sealed(st) && this.papered(st)) { if (!g.secured && !g.h.regions) this.secure(g); g.to(S.FOLDING); if (g.to(S.SEALED)) this.emit('sealed', { station: st.i, gift: g }); }
+    if (st.ribboning) { st.ribbonT += dt / TIMING.ribbon; if (st.ribbonT >= 1) { st.ribboning = false; st.ribboned = true; this.emit('ribboned', { station: st.i, gift: g }); } }
     if (st.bowing) {
       st.bowT += dt / TIMING.bow;
       if (st.bowT >= 1) { st.bowing = false; st.bowed = true; g.to(S.DECORATED); this.emit('decorated', { station: st.i, gift: g }); }
@@ -460,12 +483,14 @@ export class Shift extends Emitter {
     if (!g.secured || st.block > 0 || st.carried) return;
     st.auto += dt;
     const machine = this.level('wrapper') && st.i === 0;
-    const next = machine && st.auto > TIMING.autoFold ? this.open(st)[0] : null;
-    if (next) {
-      st.auto = 0; this.emit('machine', { station: st.i }); if (st.torn[next]) this.patch(st, next); else this.fold(st, next);
+    const next = (machine || (stage === 'ends' && this.level('corner'))) && st.auto > TIMING.autoFold ? this.open(st)[0] : null;
+    if (stage === 'paper') { if ((machine || this.level('cutter')) && st.auto > TIMING.autoCut) { this.emit('machine', { station: st.i }); this.cutPaper(st, 1, true); } }
+    else if (next) {
+      st.auto = 0; this.emit('machine', { station: st.i }); if (st.torn[next]) this.patch(st, next); else this.fold(st, next, 0, null);
     } else if (stage === 'tape' && folded && !st.taping && (machine || this.level('taper')) && st.auto > 0.3) {
       st.auto = 0; st.taping = true; st.autoTape = true; st.tapeT = 0; this.emit('tapeStart', { station: st.i, auto: true });
-    } else if (stage === 'bow' && !st.bowing && (machine || this.level('bow')) && st.auto > 0.25) { st.auto = 0; this.applyBow(st); }
+    } else if (stage === 'ribbon' && !st.ribboning && (machine || this.level('ribbon')) && st.auto > 0.25) { st.auto = 0; this.applyRibbon(st, 0, null);
+    } else if (stage === 'bow' && !st.bowing && (machine || this.level('bow')) && st.auto > 0.25) { st.auto = 0; this.applyBow(st, null); }
   }
   /** The hired elf. It uses the same moves as the player, so every rule about paper, jams and rewards still holds: it never
    *  calms anybody, never touches a present that is not settled, and keeps its hands off whatever you are holding. */
@@ -475,9 +500,9 @@ export class Shift extends Emitter {
       const g = st.gift, mine = st.i === this.stations.length - 1, busy = st.carried || Object.values(st.flaps).some((f) => f.held); if (!g || g.tween || busy) { st.elf = 0; st.shy = busy ? TIMING.elfShy : 0; continue; }
       const stage = this.stage(st); if (st.elfStage !== stage) { st.elfStage = stage; st.elf = 0; } st.elf = (st.elf || 0) + dt; st.shy = Math.max(0, (st.shy || 0) - dt);
       if (stage === 'done') { if (st.elf > TIMING.elfShip[l] && this.jam <= 0 && this.dispatch(st)) this.emit('helper', { act: 'ship', station: st.i }); continue; }
-      if (l < 2 || !mine || !g.secured || st.shy > 0 || st.block > 0 || st.taping || st.bowing || st.elf < TIMING.elfWork[l] || (l < 3 && g.def.difficulty !== 'easy') || (this.level('wrapper') && st.i === 0)) continue;
+      if (l < 2 || !mine || !g.secured || st.shy > 0 || st.block > 0 || st.taping || st.bowing || st.ribboning || st.elf < TIMING.elfWork[l] || (l < 3 && g.def.difficulty !== 'easy') || (this.level('wrapper') && st.i === 0)) continue;
       const side = this.open(st)[0], torn = Object.keys(st.torn).find((k) => st.torn[k]); let done = false;
-      if (torn) done = this.patch(st, torn) === true; else if (side) done = this.fold(st, side); else if (stage === 'tape' && !this.level('taper') && !this.tape.holder && !st.queueTape) done = this.applyTape(st); else if (stage === 'bow' && !this.level('bow')) done = this.applyBow(st);
+      if (torn) done = this.patch(st, torn) === true; else if (stage === 'paper') done = !this.level('cutter') && this.cutPaper(st, 1, true); else if (side) done = !(stage === 'ends' && this.level('corner')) && this.fold(st, side, 0, null); else if (stage === 'ribbon') done = !this.level('ribbon') && this.applyRibbon(st, 0, null); else if (stage === 'tape' && !this.level('taper') && !this.tape.holder && !st.queueTape) done = this.applyTape(st, 0, null); else if (stage === 'bow' && !this.level('bow')) done = this.applyBow(st, null);
       if (done) { st.elf = 0; this.emit('helper', { act: torn ? 'patch' : side ? 'fold' : stage, side: torn || side, station: st.i }); }
     }
   }

@@ -23,10 +23,10 @@ const calm = (s, g) => step(s, 30, () => {
 });
 const ready = (s, g) => { assert.ok(calm(s, g), `${g.id} can be calmed`); assert.ok(s.place(g)); step(s, 1); return s.stations[0]; };
 /** Folds until the tape stage, one flap at a time. */
-const folded = (s, st) => step(s, 10, () => { if (s.open(st).length) s.fold(st, s.open(st)[0]); return s.stage(st) === 'tape'; });
+const folded = (s, st) => step(s, 10, () => { if (s.stage(st) === 'paper') s.cutPaper(st); else if (s.open(st).length) s.fold(st, s.open(st)[0]); return s.stage(st) === 'tape'; });
 const wrap = (s, st) => step(s, 20, () => {
   const k = s.stage(st);
-  if (s.open(st).length) s.fold(st, s.open(st)[0]); else if (k === 'tape') s.applyTape(st); else if (k === 'bow') s.applyBow(st);
+  if (k === 'paper') s.cutPaper(st); else if (s.open(st).length) s.fold(st, s.open(st)[0]); else if (k === 'tape') s.applyTape(st); else if (k === 'ribbon') s.applyRibbon(st); else if (k === 'bow') s.applyBow(st);
   return k === 'done';
 });
 
@@ -51,13 +51,13 @@ for (const id of GIFT_IDS) test(`${id}: every legal modifier pair is still wrapp
 test('one fold call moves exactly the flap that was named', () => {
   for (const id of GIFT_IDS) {
     const s = quiet(), st = ready(s, arrive(s, id)); let n = 0;
-    for (const f of flapsOf(HANDLING[id].wrap)) { assert.ok(step(s, 3, () => s.open(st).includes(f)), `${id} ${f} opens`); for (const other of flapsOf(HANDLING[id].wrap)) if (!s.open(st).includes(other)) assert.equal(s.fold(st, other), false); assert.ok(s.fold(st, f)); n++; assert.equal(Object.values(st.flaps).filter((q) => q.on).length, n, `${id} ${f}`); assert.equal(s.fold(st, f), false); }
+    for (const f of flapsOf(HANDLING[id].wrap)) { assert.ok(step(s, 4, () => { if (s.stage(st) === 'paper') s.cutPaper(st); if (s.stage(st) === 'tape') s.applyTape(st); return s.open(st).includes(f); }), `${id} ${f} opens`); for (const other of flapsOf(HANDLING[id].wrap)) if (!s.open(st).includes(other)) assert.equal(s.fold(st, other), false); assert.ok(s.fold(st, f)); n++; assert.equal(Object.values(st.flaps).filter((q) => q.on).length, n, `${id} ${f}`); assert.equal(s.fold(st, f), false); }
   }
 });
 test('loose things on the mat burst out of plain paper and can be caught again', () => {
   for (const id of ['basketball', 'umbrella', 'robot', 'jack', 'fan', 'teeth']) {
     const s = quiet(); const g = arrive(s, id); let burst = 0; s.on('burst', () => burst++); assert.ok(step(s, 10, () => s.place(g)), id); step(s, 0.6);
-    const st = s.stations[0]; if (st.gift !== g) continue; s.fold(st, s.open(st)[0]); assert.equal(burst, 1, id); assert.ok(step(s, 3, () => g.state === S.ACTIVE)); ready(s, g);
+    const st = s.stations[0]; if (st.gift !== g) continue; s.cutPaper(st); s.fold(st, s.open(st)[0]); assert.equal(burst, 1, id); assert.ok(step(s, 3, () => g.state === S.ACTIVE)); ready(s, g);
   }
 });
 test('an angry cat breaks out of an open box, runs, stays on the bench and can be fed and boxed again', () => {
@@ -74,7 +74,7 @@ test('a cactus can only be lifted by its pot', () => {
 });
 test('bare spikes pierce the paper; padding prevents it; repairs keep the good work', () => {
   const s = quiet(), g = arrive(s, 'cactus'); let holes = 0; s.on('punctured', () => holes++); s.useTool('pad', g, 'right'); assert.ok(step(s, 3, () => g.state === S.ACTIVE)); assert.deepEqual(g.bare.sort(), ['left', 'top']);
-  s.place(g); step(s, 1); const st = s.stations[0]; assert.equal(s.fold(st, 'L'), false); assert.equal(holes, 1); assert.ok(st.torn.L); assert.ok(s.fold(st, 'R')); assert.equal(holes, 1); assert.equal(s.fold(st, 'L'), false);
+  s.place(g); step(s, 1); const st = s.stations[0]; s.cutPaper(st); assert.equal(s.fold(st, 'L'), false); assert.equal(holes, 1); assert.ok(st.torn.L); assert.ok(s.fold(st, 'R')); assert.equal(holes, 1); assert.equal(s.fold(st, 'L'), false);
   for (const r of ['left', 'top']) { assert.equal(s.useTool('pad', g, r), 'ok'); step(s, 1.2); } assert.ok(s.patch(st, 'L')); assert.ok(st.flaps.R.on, 'the finished side survives'); assert.ok(wrap(s, st)); assert.equal(holes, 1);
 });
 test('a rolling ball never passes through presents or machinery', () => {
@@ -111,7 +111,7 @@ test('the raccoon reopens a sealed present but costs no money', () => {
 });
 test('attackers tear exposed paper; reinforced paper absorbs it', () => {
   for (const id of ['crab', 'fan', 'teeth', 'cat']) for (const paper of [0, 2]) {
-    const s = quiet({ paper }); const st = ready(s, arrive(s, 'cactus')); s.fold(st, 'L'); arrive(s, id);
+    const s = quiet({ paper }); const st = ready(s, arrive(s, 'cactus')); s.cutPaper(st); s.fold(st, 'L'); arrive(s, id);
     let torn = 0, held = 0; s.on('paperTorn', () => torn++); s.on('paperHeld', () => held++);
     assert.ok(step(s, 40, () => torn), `${id} attacks`); assert.equal(held, paper);
   }
@@ -122,9 +122,9 @@ test('every upgrade changes the simulation', () => {
   assert.equal(new Shift({ night: 1, upgrades: { overtime: 2 } }).timeLeft, NIGHTS[0].time + 30);
   const pay = (up) => { const x = s(up); let c; x.on('delivered', (e) => (c = e.coins)); const st = ready(x, arrive(x, 'cactus')); wrap(x, st); x.dispatch(st); return c; };
   assert.ok(pay({ bonus: 3 }) > pay({})); assert.ok(pay({ quality: 3 }) > pay({}));
-  const auto = (up, stage) => { const x = s(up); const st = ready(x, arrive(x, 'cactus')); step(x, 12, () => { const k = x.stage(st); if (stage.includes('fold') && x.open(st).length) x.fold(st, x.open(st)[0]); if (stage.includes('tape') && k === 'tape') x.applyTape(st); if (stage.includes('bow') && k === 'bow') x.applyBow(st); }); return x.stage(st); };
-  assert.equal(auto({ wrapper: 1 }, []), 'done'); assert.equal(auto({ taper: 1 }, ['fold', 'bow']), 'done'); assert.equal(auto({ bow: 1 }, ['fold', 'tape']), 'done'); assert.equal(auto({}, []), 'sides');
-  const d = s({ double: 1 }); const st = ready(d, arrive(d, 'cactus')); d.fold(st, 'L'); assert.equal(d.stage(st), 'neck');
+  const auto = (up, stage) => { const x = s(up); const st = ready(x, arrive(x, 'cactus')); step(x, 12, () => { const k = x.stage(st); if (stage.includes('cut') && k === 'paper') x.cutPaper(st); if (stage.includes('ribbon') && k === 'ribbon') x.applyRibbon(st); if (stage.includes('fold') && x.open(st).length) x.fold(st, x.open(st)[0]); if (stage.includes('tape') && k === 'tape') x.applyTape(st); if (stage.includes('bow') && k === 'bow') x.applyBow(st); }); return x.stage(st); };
+  assert.equal(auto({ wrapper: 1 }, []), 'done'); assert.equal(auto({ taper: 1 }, ['cut', 'fold', 'ribbon', 'bow']), 'done'); assert.equal(auto({ bow: 1 }, ['cut', 'fold', 'ribbon', 'tape']), 'done'); assert.equal(auto({ cutter: 1 }, []), 'sides'); assert.equal(auto({ ribbon: 1 }, ['cut', 'fold', 'tape', 'bow']), 'done'); assert.equal(auto({}, []), 'paper');
+  const d = s({ double: 1 }); const st = ready(d, arrive(d, 'cactus')); d.cutPaper(st); d.fold(st, 'L'); assert.equal(d.stage(st), 'tape');
   const time = (up, id) => { const x = s(up); const g = arrive(x, id); let t = 0; x.useTool(g.method, g); step(x, 5, () => { t++; return g.secured; }); return t; };
   assert.ok(time({ restraints: 3 }, 'frog') < time({}, 'frog'));
   const tapeT = (up) => { const x = s(up); const a = ready(x, arrive(x, 'cactus')); folded(x, a); step(x, 1); x.applyTape(a); let t = 0; step(x, 3, () => { t++; return a.tapes; }); return t; };
@@ -134,7 +134,7 @@ test('every upgrade changes the simulation', () => {
   const ins = s({ insurance: 1 }); ins.combo = 5; ins.mistake(); assert.equal(ins.combo, 5); ins.mistake(); assert.equal(ins.combo, 0);
   const gold = (l) => { let n = 0; const x = new Shift({ night: 5, upgrades: { golden: l }, seed: 9 }); x.spawned = 5; for (let i = 0; i < 4000; i++) if (x.pickMods(GIFTS.frog).includes('golden')) n++; return n; };
   assert.ok(gold(3) > gold(0) * 2);
-  assert.equal(UPGRADES.length, 19);                                       // rail, paper and the elf have tests of their own
+  assert.equal(UPGRADES.length, 23);                                       // rail, paper and the elf have tests of their own
 });
 test('new gifts are guaranteed on their night and nights never starve', () => {
   for (let n = 1; n <= 5; n++) for (let seed = 1; seed <= 6; seed++) {
@@ -179,7 +179,7 @@ test('the teddy is the first lesson and a rare relief later on', () => {
   assert.equal(new Shift({ night: 1, tutorial: true, seed: 1 }).intro[0], 'teddy'); let n = 0, all = 0; for (let seed = 1; seed < 9; seed++) { const s = new Shift({ night: 5, seed }); for (let i = 0; i < 40; i++) { const id = s.pickGift(); s.recent.push(id); if (s.recent.length > 3) s.recent.shift(); n += id === 'teddy'; all++; } } assert.ok(n > 0 && n / all < 0.12, `${n} of ${all}`);
 });
 test('elf assistant: level 1 only ships, once per present, and never while the chute is jammed', () => {
-  const s = quiet({ elf: 1 }); let paid = 0; s.on('delivered', () => paid++); const st = ready(s, arrive(s, 'teddy')); step(s, 12); assert.equal(s.stage(st), 'sides', 'does not wrap'); assert.ok(wrap(s, st)); s.jam = 2; step(s, 1.9); assert.equal(paid, 0); step(s, 3); assert.equal(paid, 1); assert.equal(s.stats.delivered, 1); assert.equal(st.gift, null); step(s, 5); assert.equal(paid, 1);
+  const s = quiet({ elf: 1 }); let paid = 0; s.on('delivered', () => paid++); const st = ready(s, arrive(s, 'teddy')); step(s, 12); assert.equal(s.stage(st), 'paper', 'does not wrap'); assert.ok(wrap(s, st)); s.jam = 2; step(s, 1.9); assert.equal(paid, 0); step(s, 3); assert.equal(paid, 1); assert.equal(s.stats.delivered, 1); assert.equal(st.gift, null); step(s, 5); assert.equal(paid, 1);
 });
 test('elf assistant: level 2 wraps settled simple presents, calms nobody and leaves odd ones alone', () => {
   const run = (up, id, sec, prep = calm) => { const s = quiet(up); const g = arrive(s, id); if (prep) prep(s, g); s.place(g); step(s, sec); return s; };
@@ -194,8 +194,17 @@ test('elf assistant keeps its hands off whatever the player is holding, and work
 
 test('a half padded cactus is never stuck: lift it out, or open the paper again', () => {
   for (const [hat, side, other] of [['right', 'R', 'L'], ['left', 'L', 'R']]) {
-    const s = quiet(), g = arrive(s, 'cactus'); s.useTool('pad', g, hat); assert.ok(step(s, 3, () => g.state === S.ACTIVE)); assert.ok(s.place(g)); step(s, 1); const st = s.stations[0]; assert.ok(s.fold(st, side)); step(s, 0.5); s.fold(st, other); assert.ok(st.torn[other]);
+    const s = quiet(), g = arrive(s, 'cactus'); s.useTool('pad', g, hat); assert.ok(step(s, 3, () => g.state === S.ACTIVE)); assert.ok(s.place(g)); step(s, 1); const st = s.stations[0]; s.cutPaper(st); assert.ok(s.fold(st, side)); step(s, 0.5); s.fold(st, other); assert.ok(st.torn[other]);
     assert.ok(s.unfold(st, side), 'folded paper opens again'); assert.ok(!st.flaps[side].on); assert.ok(s.fold(st, side)); step(s, 0.5);
     assert.ok(s.grab(g), 'it can be lifted out'); assert.equal(st.gift, null); assert.deepEqual(st.torn, {}); s.drag(g, -1.6, 1.2); s.drop(g); step(s, 1); for (const r of g.bare.slice()) { assert.equal(s.useTool('pad', g, r), 'ok'); step(s, 1.2); } assert.ok(s.place(g)); step(s, 1); assert.ok(wrap(s, s.stations[0]));
   }
+});
+
+test('paper: either order works, a short sheet is replaced, a long one costs marks, and nothing gets stuck', () => {
+  const first = quiet(), a = arrive(first, 'teddy'); const st0 = first.stations[0]; assert.ok(first.cutPaper(st0, 1)); assert.equal(first.stage(st0), 'empty'); assert.ok(first.place(a)); step(first, 1); assert.equal(first.stage(st0), 'sides');
+  const s = quiet(), st = ready(s, arrive(s, 'robot')); let short = 0; s.on('paperShort', () => short++); assert.equal(s.cutPaper(st, 0.6), false); assert.equal(short, 1); assert.equal(s.stage(st), 'paper'); assert.deepEqual(s.open(st), []); assert.ok(s.cutPaper(st, 1.45)); assert.equal(s.cutPaper(st, 1), false); let q; s.on('delivered', (e) => (q = e.quality)); assert.ok(wrap(s, st)); s.dispatch(st); assert.ok(q.score < 95 && q.score >= 70, `${q.score}`);
+});
+test('quality follows the hands: sloppy work pays less, machines cost nothing', () => {
+  const run = (mark, up = {}) => { const s = quiet(up), st = ready(s, arrive(s, 'robot')); let d; s.on('delivered', (e) => (d = e)); assert.ok(step(s, 30, () => { const k = s.stage(st); if (k === 'paper') s.cutPaper(st); else if (s.open(st).length) s.fold(st, s.open(st)[0], 0, mark); else if (k === 'tape') s.applyTape(st, 0, mark); else if (k === 'ribbon') s.applyRibbon(st, 0, mark); else if (k === 'bow') s.applyBow(st, mark); return k === 'done'; })); s.dispatch(st); return d; };
+  const good = run(1), bad = run(0), auto = run(1, { wrapper: 1 }); assert.equal(good.quality.score, 100); assert.ok(good.perfect && !bad.perfect); assert.ok(bad.quality.score < 70); assert.ok(good.coins > bad.coins); assert.equal(auto.quality.score, 100);
 });

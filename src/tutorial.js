@@ -6,10 +6,11 @@ import { S } from './sim/gift.js';
 const TOTAL = 4;
 const WRAP = {
   lid: { cat: 'Quick, <b>pull the four box flaps shut</b> while it chews.' },
-  gather: { _: '<b>Grab a sheet and pull it over the ball.</b> One straight pull each.' },
+  gather: { _: '<b>Gather the paper up</b> to the top, one side at a time.' },
   sides: { teddy: 'It will hold still. <b>Pull the paper up</b> round each side.', cat: 'Boxed. Now <b>pull the paper up</b> round each side.', cactus: '<b>Pull the paper up</b> round each side.', _: '<b>Drag each side</b> over the top.' },
   ends: { _: 'Now <b>fold the ends in</b>.' }, neck: { teddy: '<b>Pinch the top</b> together over its ears.', _: '<b>Pinch the top</b> together.' },
-  tape: { _: 'Grab the <b>tape</b> and drag it <b>all along the seam</b>. Let go to cut.' }, bow: { teddy: 'Drag a <b>bow</b> onto it.', _: 'Set a <b>bow</b> on top.' }, ship: { teddy: 'Done. Pick it up and <b>throw it down the chute</b>.', _: 'Pick it up and <b>throw it down the chute</b>.' },
+  pull: { teddy: 'Presents need paper. <b>Pull a sheet off the roll</b>, toward you, up to the marks.', _: '<b>Pull the paper</b> toward you, up to the marks.' }, cut: { _: 'Now <b>slide the red cutter</b> across.' }, ribbon: { teddy: 'Take the <b>ribbon</b> and <b>drag it across</b>, side to side.', _: '<b>Drag the ribbon</b> across the parcel.' },
+  tape: { _: 'Drag the <b>tape across the paper edge</b>, so it holds both sides. Let go to cut.' }, bow: { teddy: 'Drag a <b>bow</b> onto it.', _: 'Set a <b>bow</b> on top.' }, ship: { teddy: 'Done. Pick it up and <b>throw it down the chute</b>.', _: 'Pick it up and <b>throw it down the chute</b>.' },
   patch: { _: 'Ripped! <b>Drag tape onto the tear.</b>' },
 };
 const FIRST = { teddy: 'Your first order: one teddy bear. It will be fine.', cat: 'Second order: one affectionate kitten.', cactus: 'Third order: a houseplant. It bites back.', basketball: 'Last practice order. It does not like sitting still.' };

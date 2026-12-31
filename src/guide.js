@@ -1,7 +1,7 @@
 // What a sensible pair of hands would do next, as a path through the workshop. The lesson's ghost hand acts it out and the
 // browser tests follow it with a real mouse, so the demonstration can never teach a gesture that does not work.
 import * as THREE from 'three';
-import { STATIONS, TOOL_X, TOOL_Z, TAPE_HOME, BOW_HOME, CHUTE } from './config/layout.js';
+import { STATIONS, TOOL_X, TOOL_Z, TAPE_HOME, BOW_HOME, RIBBON_HOME, ROLLS, CHUTE } from './config/layout.js';
 import { BY_HAND } from './config/gifts.js';
 import { isCard } from './config/handling.js';
 import { S } from './sim/gift.js';
@@ -26,9 +26,12 @@ export function next(sh, floor) {
     const need = !g.secured && (sh.stage(st) !== 'lid' || !g.h.regions || g.bare.length) ? calm(sh, floor, g) : null; if (!g.secured && !(g.id === 'cat' && g.state === S.NEUTRALIZING)) { if (need) return need; continue; } if (g.state === S.NEUTRALIZING) continue;
     const torn = Object.keys(st.torn).find((k) => st.torn[k]);
     if (torn && sv.tears[torn] && !sh.tape.holder) { const p = sv.tears[torn].getWorldPosition(V()); return drag('patch', line(V(TAPE_HOME.x, 0.24, TAPE_HOME.z), p, 8, 0.2), { st, dwell: 0.6 }); }
-    const stage = sh.stage(st), id = sh.open(st).find((k) => !st.torn[k] && (sv.fresh[k] ?? 0) >= 1);
-    if (id && !auto(st)) return drag(stage, sv.path(id), { st, id, card: isCard(id) });
-    if (stage === 'tape' && !st.taping && !auto(st, 'taper') && Object.values(st.flaps).every((f) => f.t > 0.9)) { if (sh.tape.holder) { first ??= calm(sh, floor, sh.tape.holder); continue; } const home = V(TAPE_HOME.x, 0.24, TAPE_HOME.z), far = sv.seam(st.tapes, 0, V()).distanceTo(home) > sv.seam(st.tapes, 1, V()).distanceTo(home), u = (k) => sv.seam(st.tapes, far ? 1 - k : k, V()); return drag('tape', [...line(home, u(0), 6, 0.1), ...Array.from({ length: 9 }, (_, i) => u((i + 1) / 9))], { st }); }
+    const stage = sh.stage(st), at = V(STATIONS[st.i].x, 0.03, STATIONS[st.i].z); if (!sv.still) return null;
+    if (stage === 'paper') { if (auto(st, 'cutter') || !sh.canPull(st)) continue; const D = sv.rolls; if (D.r < 0.95) { const a = V(0.3, 0.06, D.end(D.r) - 0.04).add(at); return drag('pull', line(a, V(0.3, 0.06, a.z - at.z + (1.02 - D.r) * ROLLS.reach).add(at), 10), { st }); } const a = D.cutter.add(at); return drag('cut', line(a, a.clone().add(V(-1.66, 0, 0)), 8), { st }); }
+    const id = sh.open(st).find((k) => !st.torn[k] && (sv.fresh[k] ?? 0) >= 1);
+    if (id && !auto(st, stage === 'ends' ? 'corner' : null)) return drag(stage, sv.path(id), { st, id, card: isCard(id) });
+    if (stage === 'tape' && !st.taping && !auto(st, 'taper') && Object.values(st.flaps).every((f) => !f.on || f.t > 0.9)) { if (sh.tape.holder) { first ??= calm(sh, floor, sh.tape.holder); continue; } const home = V(TAPE_HOME.x, 0.24, TAPE_HOME.z), q = (v) => sv.seam(st.tapes, 0.5, v, V()), s = Math.abs(sv.parcel.seams[Math.min(st.tapes, sv.parcel.seams.length - 1)].across.y) > 0.5 ? -1 : 1; return drag('tape', [...line(home, q(s * 1.05), 6, 0.1), ...[0.6, 0.2, -0.2, -0.6, -1.05].map((v) => q(v * s))], { st }); }
+    if (stage === 'ribbon' && !st.ribboning && !auto(st, 'ribbon')) return drag('ribbon', [...line(V(RIBBON_HOME.x, 0.2, RIBBON_HOME.z), sv.around(1.04, V()), 6, 0.1), ...Array.from({ length: 8 }, (_, i) => sv.around(1 - (i + 1) / 7.7, V()))], { st });
     if (stage === 'bow' && !st.bowing && !auto(st, 'bow')) return drag('bow', line(V(BOW_HOME.x, 0.18, BOW_HOME.z), sv.bowSpot, 8, 0.15), { st });
   }
   if (first) return first;
