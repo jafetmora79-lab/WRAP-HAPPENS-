@@ -1,15 +1,17 @@
 // Shrinks GLBs for the web: textures -> WebP, geometry quantised, unused rigs dropped.
-//   node tools/optimize-models.mjs <in.glb> <out.glb> [textureSize=1024] [--keep-rig]
+//   node tools/optimize-models.mjs <in.glb> <out.glb> [textureSize=1024] [--keep-rig] [--triangles=12000]
 // or, for every file in a folder:  node tools/optimize-models.mjs <inDir> <outDir> [size]
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { prune, dedup, quantize, resample, textureCompress, weld } from '@gltf-transform/functions';
+import { prune, dedup, quantize, resample, textureCompress, weld, simplify } from '@gltf-transform/functions';
+import { MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 import fs from 'node:fs';
 import path from 'node:path';
 
 const args = process.argv.slice(2);
 const keepRig = args.includes('--keep-rig');
+const triangles = Number(args.find((a) => a.startsWith('--triangles='))?.split('=')[1]) || 0;      // for exports that skipped the remesh step
 const [input, output, size = '1024'] = args.filter((a) => !a.startsWith('--'));
 if (!input || !output) { console.error('usage: optimize-models.mjs <in> <out> [size] [--keep-rig]'); process.exit(1); }
 
@@ -24,6 +26,10 @@ async function run(src, dst) {
     root.listSkins().forEach((s) => s.dispose());
     for (const mesh of root.listMeshes()) for (const p of mesh.listPrimitives())
       for (const s of p.listSemantics()) if (/^(JOINTS|WEIGHTS)/.test(s)) p.setAttribute(s, null);
+  }
+  if (triangles) {
+    let n = 0; for (const m of root.listMeshes()) for (const p of m.listPrimitives()) n += (p.getIndices() ?? p.getAttribute('POSITION')).getCount() / 3;
+    if (n > triangles) await doc.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: triangles / n, error: 0.02 }));
   }
   const px = Number(size);
   await doc.transform(

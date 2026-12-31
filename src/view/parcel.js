@@ -116,6 +116,11 @@ const outline = (shape, w, h) => {
 /** Height profiles [radius share, height share] for upright parcels. */
 const TALL = [[0.68, 0], [0.76, 0.3], [0.72, 0.4], [1, 0.54], [1, 0.76], [0.56, 0.88]], NECK = [[0.56, 0.88], [0.3, 0.955], [0.1, 1], [0.13, 1.06], [0.3, 1.16]];
 
+/** Something soft and seated: a wide lap, a pinched neck, a round head. */
+const SOFT = [[0.84, 0], [0.97, 0.1], [1, 0.26], [0.92, 0.42], [0.7, 0.53], [0.76, 0.66], [0.72, 0.78], [0.56, 0.88]];
+/** ...with two feet sticking out in front, and paper that never lies quite flat over plush. */
+const lap = (a, y) => { const f = Math.max(0, 1 - y / 0.36), q = f * f * (3 - 2 * f), foot = (c) => { const d = Math.atan2(Math.sin(a - c), Math.cos(a - c)) / 0.36; return Math.exp(-d * d); }; return 1 + 0.3 * q * (foot(PI / 2 - 0.68) + foot(PI / 2 + 0.68)) + 0.03 * Math.sin(a * 3 + y * 11) * clamp((0.85 - y) * 6, 0, 1); };
+
 /** Builds everything one parcel needs. Returns { panels, core, tapes, seams, ribbons, bowAt, crate, dim } in station space. */
 export function buildParcel(parent, h, scale, pattern, { giant = 1 } = {}) {
   const [w, H, d] = h.fit.map((v) => v * scale), root = group(parent), paper = frontMat(pattern), rib = ribbonMat(pattern), out = { root, panels: {}, tapes: [], seams: [], ribbons: [], dim: { w: w * 2, h: H, d: d * 2 }, wrap: h.wrap };
@@ -146,17 +151,17 @@ export function buildParcel(parent, h, scale, pattern, { giant = 1 } = {}) {
     const g = new THREE.ExtrudeGeometry(shp, { depth: d * 1.98, bevelEnabled: false }).translate(0, 0.004, -d * 0.99); out.core = put(root, g, paper); out.bowAt = V(0, H + 0.03, 0);
   };
   /** columns round an upright axis. n: 2 = ellipse, large = rectangle */
-  const radial = (prof, sectors, n, { rest, pleat = 0, close = 0 } = {}) => {
+  const radial = (prof, sectors, n, { rest, pleat = 0, close = 0, swell = () => 1 } = {}) => {
     const kx = w, kz = d, m = (a) => 1 / (Math.abs(Math.cos(a) / kx) ** n + Math.abs(Math.sin(a) / kz) ** n) ** (1 / n), R0 = prof[0][0];
     for (const [id, a0, a1, cols, e, p = prof, y0 = 0] of sectors) {
       const r0 = p[0][0], arc = [0]; for (let j = 1; j < cols; j++) { const P = (q) => { const a = lerp(a0, a1, q / (cols - 1)); return [Math.cos(a) * m(a), Math.sin(a) * m(a)]; }, A = P(j - 1), B = P(j); arc.push(arc[j - 1] + Math.hypot(B[0] - A[0], B[1] - A[1])); }
-      out.panels[id] = new Panel(root, Array.from({ length: cols }, (_, j) => { const a = lerp(a0, a1, j / (cols - 1)), k = m(a), cx = Math.cos(a), cz = Math.sin(a), zig = (j % 2 ? 1 : -1) * pleat; return { x: cx * k * r0, z: cz * k * r0, dx: cx, dz: cz, u: arc[j], pts: p.map(([r, y], i) => [r * k + e + (i && y > 0.9 ? zig * r * k * 2.2 : 0) - k * r0, y * H + (i ? e : 0)]) }; }), { pattern, rest, y: 0.012, flip: true });
+      out.panels[id] = new Panel(root, Array.from({ length: cols }, (_, j) => { const a = lerp(a0, a1, j / (cols - 1)), k = m(a), cx = Math.cos(a), cz = Math.sin(a), foot = k * r0 * swell(a, p[0][1]), zig = (j % 2 ? 1 : -1) * pleat; return { x: cx * foot, z: cz * foot, dx: cx, dz: cz, u: arc[j], pts: p.map(([r, y], i) => [r * k * swell(a, y) + e + (i && y > 0.9 ? zig * r * k * 2.2 : 0) - foot, y * H + (i ? e : 0)]) }; }), { pattern, rest, y: 0.012, flip: true });
     }
-    base.scale.set(kx * 2 * R0, kz * 2 * R0, 1); if (n < 4) { base.geometry = new THREE.CircleGeometry(0.5, 24); }
-    out.ring = (y, e = 0.014, from = 0, to = 2 * PI, steps = 40) => { const r = at(prof.concat(close ? NECK : []).map(([q, z]) => [q, z * H]), y); return Array.from({ length: steps + 1 }, (_, i) => { const a = lerp(from, to, i / steps), k = m(a) * r + e; return [V(Math.cos(a) * k, y, Math.sin(a) * k), V(0, -1, 0), V(Math.cos(a), 0, Math.sin(a))]; }); };
-    out.line = (a, y0, y1, e = 0.02, steps = 16) => Array.from({ length: steps + 1 }, (_, i) => { const y = lerp(y0, y1, i / steps), k = m(a) * at(prof.map(([q, z]) => [q, z * H]), y) + e; return [V(Math.cos(a) * k, y, Math.sin(a) * k), V(Math.sin(a), 0, -Math.cos(a)), V(Math.cos(a), 0, Math.sin(a))]; });
+    base.scale.set(kx * 2 * R0, kz * 2 * R0, 1); if (n < 4) { base.geometry = new THREE.CircleGeometry(0.5, 48); const q = base.geometry.attributes.position; for (let i = 1; i < q.count; i++) { const f = swell(Math.atan2(-q.getY(i), q.getX(i)), 0) * (swell(PI / 4, 0) > 1.05 ? 1.07 : 1); q.setXY(i, q.getX(i) * f, q.getY(i) * f); } }
+    out.ring = (y, e = 0.014, from = 0, to = 2 * PI, steps = 40) => { const r = at(prof.concat(close ? NECK : []).map(([q, z]) => [q, z * H]), y); return Array.from({ length: steps + 1 }, (_, i) => { const a = lerp(from, to, i / steps), k = m(a) * swell(a, y / H) * r + e; return [V(Math.cos(a) * k, y, Math.sin(a) * k), V(0, -1, 0), V(Math.cos(a), 0, Math.sin(a))]; }); };
+    out.line = (a, y0, y1, e = 0.02, steps = 16) => Array.from({ length: steps + 1 }, (_, i) => { const y = lerp(y0, y1, i / steps), k = m(a) * swell(a, y / H) * at(prof.map(([q, z]) => [q, z * H]), y) + e; return [V(Math.cos(a) * k, y, Math.sin(a) * k), V(Math.sin(a), 0, -Math.cos(a)), V(Math.cos(a), 0, Math.sin(a))]; });
     // solid stand-in behind the paper, so overlaps never show daylight
-    const g = new THREE.BufferGeometry(), pos = [], idx = [], N = 40, full = close ? prof.concat(NECK.slice(1, 3)) : prof; full.forEach(([r, y]) => { for (let i = 0; i <= N; i++) { const a = (i / N) * 2 * PI, k = m(a) * r * 0.975; pos.push(Math.cos(a) * k, y * H * 0.985 + 0.006, Math.sin(a) * k); } }); for (let j = 0; j < full.length - 1; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + N + 1; idx.push(a, b, b + 1, a, b + 1, a + 1); }
+    const g = new THREE.BufferGeometry(), pos = [], idx = [], N = 40, full = close ? prof.concat(NECK.slice(1, 3)) : prof; full.forEach(([r, y]) => { for (let i = 0; i <= N; i++) { const a = (i / N) * 2 * PI, k = m(a) * swell(a, y) * r * 0.975; pos.push(Math.cos(a) * k, y * H * 0.985 + 0.006, Math.sin(a) * k); } }); for (let j = 0; j < full.length - 1; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + N + 1; idx.push(a, b, b + 1, a, b + 1, a + 1); }
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2)); g.setIndex(idx); g.computeVertexNormals(); out.core = put(root, g, paper);
   };
 
@@ -173,6 +178,10 @@ export function buildParcel(parent, h, scale, pattern, { giant = 1 } = {}) {
     radial(TALL, [['L', PI / 2 - 0.1, (3 * PI) / 2 + 0.1, 13, 0.004], ['R', -PI / 2 - 0.1, PI / 2 + 0.1, 13, 0.012], ['T', 0, 2 * PI, 25, 0.012, NECK]], 2.4, { rest: [0.16, 0.7], close: 1 });
     out.panels.T.rest = [0.75, 0.25]; out.panels.T.late = true; ribbon(out.ring(H * 0.6, 0.026), 0.1); ribbon(out.ring(H * 0.99, 0.05), 0.07);
     for (let i = 0; i < giant; i++) { const a = PI / 2 + i * 0.5; tape(out.line(a, H * 0.82, H * 0.12, 0.026)); } out.bowAt = V(0, H * 0.99, d * 0.2); out.bowTilt = 0.75;
+  } else if (h.wrap === 'soft') {
+    radial(SOFT, [['L', PI / 2 - 0.1, (3 * PI) / 2 + 0.1, 25, 0.004], ['R', -PI / 2 - 0.1, PI / 2 + 0.1, 25, 0.014], ['T', 0, 2 * PI, 25, 0.012, NECK]], 2.2, { rest: [0.14, 0.62], close: 1, swell: lap });
+    out.panels.T.rest = [0.75, 0.25]; out.panels.T.late = true; ribbon(out.ring(H * 0.54, 0.03, 0, 2 * PI, 48), 0.1); ribbon(out.ring(H * 0.99, 0.05), 0.06);
+    for (let i = 0; i < giant; i++) tape(out.line(PI / 2 + i * 0.45, H * 0.8, H * 0.1, 0.03)); out.bowAt = V(0, H * 0.53, d * 0.74 + 0.05); out.bowTilt = 1.35;
   } else if (h.wrap === 'crate') {
     out.crate = crate(root, w, H, d, h); for (const s of ['cL', 'cR', 'cF', 'cB']) out.panels[s] = new Card(root, s, w, H, d, s === 'cF' || s === 'cB' ? 0.018 : 0);
     const e = 0.03, prof = [[1 + e / w, 0], [1 + e / w, 1.05], [0.04, 1.06]];

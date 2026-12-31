@@ -39,7 +39,7 @@ export class Shift extends Emitter {
     this.stats = { delivered: 0, perfect: 0, coins: 0, maxCombo: 0, escapes: 0, tears: 0, discovered: [], wrapped: {}, escaped: {}, mods: {} };
     this.spawnT = 0.2; this.recent = []; this.spawned = 0;
     this.pool = GIFT_IDS.filter((id) => GIFTS[id].night <= night);
-    this.intro = tutorial ? ['cat', 'cactus', 'basketball'] : this.shuffle([...this.cfg.unlocks]);
+    this.intro = tutorial ? ['teddy', 'cat', 'cactus', 'basketball'] : this.shuffle([...this.cfg.unlocks]);
     this.brakeT = 0; this.brakeCd = 0; this.snackCd = 2;
     this.jam = 0;
     this.event = null; this.eventCd = this.rng.range(38, 55);
@@ -225,7 +225,7 @@ export class Shift extends Emitter {
     const perfect = g.mistakes === 0 && st.time <= par;
     this.combo++; this.comboT = R.comboTimeout;
     const mult = comboMultiplier(this.combo), rose = mult > comboMultiplier(this.combo - 1);
-    let coins = R.reward[g.def.difficulty] * (1 + 0.1 * this.level('bonus'));
+    let coins = (g.def.reward ?? R.reward[g.def.difficulty]) * (1 + 0.1 * this.level('bonus'));
     if (perfect) coins *= 1 + R.perfectBonus + 0.15 * this.level('quality');
     let express = null;
     for (const m of g.mods) {
@@ -321,7 +321,7 @@ export class Shift extends Emitter {
     }
     const last = this.recent[this.recent.length - 1], prev = this.recent[this.recent.length - 2];
     const ok = this.pool.filter((id) => (!GIFTS[id].disruptive || hazards < this.cfg.hazards) && !(id === last && id === prev));
-    return this.rng.weighted(ok, (id) => (id === last ? 0.15 : this.recent.includes(id) ? 0.55 : 1) * (GIFTS[id].night === this.night ? 1.35 : 1));
+    return this.rng.weighted(ok, (id) => (GIFTS[id].weight ?? 1) * (id === last ? 0.15 : this.recent.includes(id) ? 0.55 : 1) * (GIFTS[id].night === this.night ? 1.35 : 1));
   }
   pickMods(def) {
     const mods = [];
@@ -458,6 +458,20 @@ export class Shift extends Emitter {
       st.auto = 0; st.taping = true; st.autoTape = true; st.tapeT = 0; this.emit('tapeStart', { station: st.i, auto: true });
     } else if (stage === 'bow' && !st.bowing && (machine || this.level('bow')) && st.auto > 0.25) { st.auto = 0; this.applyBow(st); }
   }
+  /** The hired elf. It uses the same moves as the player, so every rule about paper, jams and rewards still holds: it never
+   *  calms anybody, never touches a present that is not settled, and keeps its hands off whatever you are holding. */
+  stepElf(dt) {
+    const l = this.level('elf'); if (!l || this.tutorial || this.brakeT > 0) return;
+    for (const st of this.stations) {
+      const g = st.gift, mine = st.i === this.stations.length - 1, busy = st.carried || Object.values(st.flaps).some((f) => f.held); if (!g || g.tween || busy) { st.elf = 0; st.shy = busy ? TIMING.elfShy : 0; continue; }
+      const stage = this.stage(st); if (st.elfStage !== stage) { st.elfStage = stage; st.elf = 0; } st.elf = (st.elf || 0) + dt; st.shy = Math.max(0, (st.shy || 0) - dt);
+      if (stage === 'done') { if (st.elf > TIMING.elfShip[l] && this.jam <= 0 && this.dispatch(st)) this.emit('helper', { act: 'ship', station: st.i }); continue; }
+      if (l < 2 || !mine || !g.secured || st.shy > 0 || st.block > 0 || st.taping || st.bowing || st.elf < TIMING.elfWork[l] || (l < 3 && g.def.difficulty !== 'easy') || (this.level('wrapper') && st.i === 0)) continue;
+      const side = this.open(st)[0], torn = Object.keys(st.torn).find((k) => st.torn[k]); let done = false;
+      if (torn) done = this.patch(st, torn) === true; else if (side) done = this.fold(st, side); else if (stage === 'tape' && !this.level('taper') && !this.tape.holder && !st.queueTape) done = this.applyTape(st); else if (stage === 'bow' && !this.level('bow')) done = this.applyBow(st);
+      if (done) { st.elf = 0; this.emit('helper', { act: torn ? 'patch' : side ? 'fold' : stage, side: torn || side, station: st.i }); }
+    }
+  }
   stepEvents(dt) {
     if (this.tutorial || !this.cfg.events.length) return;
     if (this.event) { this.event.t -= dt; if (this.event.t <= 0) { const id = this.event.id; this.event = null; this.emit('eventEnd', { id }); } return; }
@@ -480,7 +494,7 @@ export class Shift extends Emitter {
     for (const g of [...this.gifts]) this.stepGift(g, dt);
     this.table.update(dt, this.bodies, this.solids); this.feed(dt);
     for (const st of this.stations) this.stepStation(st, dt);
-    this.stepEvents(dt);
+    this.stepElf(dt); this.stepEvents(dt);
     this.cursor.speed = Math.max(0, this.cursor.speed - dt * 60);
     const snacks = this.level('snacks');
     if (snacks && !this.tutorial) {

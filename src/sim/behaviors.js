@@ -271,7 +271,9 @@ const creature = {
   secured(g, w) { g.calmT = w.calmTime; g.pose.alert = 0; g.b.warn = 0; g.b.mode = null; g.anim = 'calm'; },
 };
 
-export const CONTROLLERS = { moving, destructive, expanding, saboteur, creature };
+/** Sits where it is put and lets you get on with it: settled the moment it lands. */
+const still = { enter: (g, w) => w.secure(g), update: (g) => stop(g), inside: (g, dt, w) => w.secure(g), secured: (g) => { g.anim = 'calm'; } };
+export const CONTROLLERS = { moving, destructive, expanding, saboteur, creature, still };
 
 /** Shared by every gift: turn to face where it is going, or the player when it is at rest. */
 export function faceStep(g, dt) {

@@ -17,6 +17,8 @@ export const TIMING = {
   calm: 20,                       // how long a treat keeps a creature happy while it waits
   beltSpeed: 2.3,
   brakeFreeze: [0, 6, 8, 10], brakeCooldown: [0, 38, 32, 26],
+  // the hired elf, by level: seconds a finished present waits, seconds per fold, tape or bow, and how long it keeps off after you touch the paper
+  elfShip: [0, 1.6, 1.4, 0.9], elfWork: [0, 0, 1.5, 0.95], elfShy: 1.2,
   snackCooldown: [0, 13, 9, 6],
 };
 export const comboMultiplier = (n) => ECONOMY.combo.find(([min]) => n >= min)[1];

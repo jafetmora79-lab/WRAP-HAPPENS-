@@ -38,13 +38,14 @@ Everything is done by grabbing and dragging. Clicking only pokes things: it crac
 
 ## What is in it
 
-- Fifteen presents in five families, each with its own behaviour and countermeasure
+- Fifteen troublesome presents in five families, each with its own behaviour and countermeasure, and one teddy bear that simply behaves
 ![Every present, wrapped](docs/screenshots/shapes.jpg)
 
-- Seven ways to wrap: boxes, gathered round parcels, rolls with twisted ends, tall shapes, wedges, strips, and cardboard boxes for anything with legs
+- Eight ways to wrap: boxes, a soft seated shape, gathered round parcels, rolls with twisted ends, tall shapes, wedges, strips, and cardboard boxes for anything with legs
 - A solid bench: presents roll, bump, get swatted and walk round each other
-- Five nights, a lesson on the first three presents, and an endless shift afterwards
-- Eighteen upgrades that appear on the bench, six modifiers, workshop events, combos
+- Five nights, a lesson on the first four presents, and an endless shift afterwards
+- A workshop that is staffed: Santa drops in to inspect, a supervisor keeps a list, elves carry toys from the shelf to the line and presents to the sack, a toy train circles the tree
+- Nineteen upgrades that appear on the bench (one of them is an elf you can hire), six modifiers, workshop events, combos
 - Santa's Naughty List, with a turning 3D view of everything you have met
 - Synthesised sound and music, volume controls, three quality levels, a reduced motion switch
 - A versioned save, written after each shift and purchase. Refreshing during a shift banks nothing
@@ -53,9 +54,10 @@ Everything is done by grabbing and dragging. Clicking only pokes things: it crac
 
 Put a GLB in `public/assets/models/` with the name listed in `src/config/models.js` and refresh. It is centred, scaled and stood on the floor automatically; `scale`, `rotation` (degrees), `offset` and `attach` in that file are for nudging. A missing or broken file is never fatal: a built-in stand-in is used.
 
-- Imported now: `cat crab frog goose hedgehog pufferfish raccoon`
+- Imported now: `cat crab frog goose hedgehog pufferfish raccoon teddy`
 - Drawn in code: `basketball robot cactus jack umbrella fan magnet teeth`. To replace one, add an entry in `models.js` and `model: '<id>'` on the gift in `src/config/gifts.js`
-- Optional background cameos: `elf.glb`, `santa.glb`
+- The staff, with skeleton and walk cycle: `santa supervisor elf elf_female`. Heights are in `PEOPLE` in the same file
+- Decorations, in `public/assets/environment/`: `christmas_tree gift_sack rocking_horse nutcracker wreath toy_train`. Heights are in `DECOR`
 
 Shrink a raw export first (30 MB becomes about 400 KB). Add `--keep-rig` to keep the skeleton and animations:
 
@@ -91,14 +93,15 @@ Plays the game in Chromium with a real mouse, including every night of the campa
 
 ## How it is put together
 
-`src/sim` is the game itself with no graphics and emits events. `src/view` draws it, `src/floor.js` turns events into sound and effects, `src/input.js` handles the mouse, `src/ui` is the interface, `src/config` holds all the data and tuning. `src/config/handling.js` says how each present is wrapped, held and collides; `src/sim/physics.js` is the tabletop; `src/view/parcel.js` folds the paper; `src/view/rigs.js` moves the animals. `src/guide.js` works out the next sensible gesture for the lesson's ghost hand, and the browser tests follow it with a real mouse.
+`src/sim` is the game itself with no graphics and emits events. `src/view` draws it, `src/floor.js` turns events into sound and effects, `src/input.js` handles the mouse, `src/ui` is the interface, `src/config` holds all the data and tuning. `src/config/handling.js` says how each present is wrapped, held and collides; `src/sim/physics.js` is the tabletop; `src/view/parcel.js` folds the paper; `src/view/actor.js` animates one person (walk cycle, poses, hands that reach real points), `src/view/crew.js` says what each of them does, `src/view/scenery.js` is the raised deck behind the bench with its line, tree and train; `src/view/rigs.js` moves the animals. `src/guide.js` works out the next sensible gesture for the lesson's ghost hand, and the browser tests follow it with a real mouse.
 
 ## Known limitations
 
 - Desktop and mouse only; not designed for touch screens
 - One save slot, kept in the browser
-- If `elf.glb` and `santa.glb` are absent the browser console shows harmless 404 lines
+- The nutcracker's jaw and the train's wheels are part of one solid mesh, so they do not move by themselves
+- The staff have no finger bones: a thumbs up is a raised mitten
 
 ## Credits
 
-Creature models were made with Meshy. Workshop pieces come from the author's own projects Timberlane and Second-Hand; `public/assets/environment/MANIFEST.json` lists every file's origin. Fonts: Sansita Swashed and Alegreya Sans (SIL Open Font License). Built with Three.js and Vite.
+Creature, staff and decoration models were made with Meshy. Workshop pieces come from the author's own projects Timberlane and Second-Hand; `public/assets/environment/MANIFEST.json` lists every file's origin. Fonts: Sansita Swashed and Alegreya Sans (SIL Open Font License). Built with Three.js and Vite.

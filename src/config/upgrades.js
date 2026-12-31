@@ -14,6 +14,7 @@ export const UPGRADES = [
   { id: 'restraints', group: 'Workstation', name: 'Improved Restraints', max: 3, cost: 55, growth: 1.5, effect: (l) => (l ? `Strapping and calming ${pct(l * 25)} faster` : 'One buckle, slightly bent') },
   { id: 'snacks', group: 'Workstation', name: 'Automatic Snack Dispenser', max: 3, cost: 160, growth: 1.5, night: 2, effect: (l) => (l ? `Feeds a creature every ${[0, 13, 9, 6][l]}s` : 'Creatures are fed by hand') },
   { id: 'station', group: 'Workstation', name: 'Second Wrapping Station', max: 1, cost: 450, growth: 1, night: 2, effect: (l) => (l ? 'Wrap two presents at once' : 'One present at a time') },
+  { id: 'elf', group: 'Workstation', name: 'Elf Assistant', max: 3, cost: 140, growth: 1.75, night: 2, effect: (l) => ['Nobody to blame but yourself', 'A junior elf ships finished presents', 'It also wraps simple, settled presents', 'A senior elf: quicker, and no job too odd'][l] },
   { id: 'bonus', group: 'Economy', name: 'Christmas Bonus', max: 5, cost: 40, growth: 1.65, effect: (l) => `Presents pay +${l * 10}%` },
   { id: 'quality', group: 'Economy', name: 'Quality Control', max: 3, cost: 60, growth: 1.7, effect: (l) => `Perfect wraps pay +${25 + l * 15}%` },
   { id: 'insurance', group: 'Economy', name: 'Combo Insurance', max: 3, cost: 75, growth: 1.7, effect: (l) => (l ? `Forgives ${l} mistake${l > 1 ? 's' : ''} per shift` : 'One slip ends the combo') },

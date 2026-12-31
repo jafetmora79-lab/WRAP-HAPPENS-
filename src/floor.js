@@ -32,7 +32,7 @@ export class Floor {
   /** Swaps in a new shift. `quiet` floors (menu, shop) make no sound. */
   start(shift, { quiet = false } = {}) {
     this.stop(); this.shift = shift; this.quiet = quiet; this.off = shift.on('*', (t, d) => this.event(t, d));
-    this.machines.sync(shift.up); this.showTools(shift); for (const g of shift.gifts) this.add(g); this.setHand(null);
+    this.workshop.crew.start(shift); this.machines.sync(shift.up); this.showTools(shift); for (const g of shift.gifts) this.add(g); this.setHand(null);
   }
   stop() { this.off?.(); for (const v of this.views.values()) v.dispose(); this.views.clear(); this.flights.forEach((f) => f.pkg.removeFromParent()); this.flights = []; for (const b of this.bubbles.values()) b.removeFromParent(); this.bubbles.clear(); for (const s of this.stations) { s.release()?.removeFromParent(); s.reset(); } this.tapeHead = null; }
   showTools(shift) { for (const [id, t] of Object.entries(this.tools)) t.bin.visible = TOOLS[id].night <= shift.night; }
@@ -52,7 +52,7 @@ export class Floor {
   suggest(g) { if (this.tools[g.method]) this.tools[g.method].pulse = 1; this.view(g)?.react(0.7); }
 
   event(type, d) {
-    const g = d.gift, v = g && this.view(g), sh = this.shift, st = d.station, top = () => (st !== undefined ? this.stationTop(st) : this.above(g)), scraps = (i, n, o) => { const p = STATIONS[i], c = PAPERS[sh.stations[i]?.pattern ?? 0]; this.fx.burst(p.x, 0.6, p.z, [c.base, c.ink, '#efe3c8'], n, { spread: 0.8, ...o }); };
+    if (!this.quiet) this.workshop.crew.event(type, d); const g = d.gift, v = g && this.view(g), sh = this.shift, st = d.station, top = () => (st !== undefined ? this.stationTop(st) : this.above(g)), scraps = (i, n, o) => { const p = STATIONS[i], c = PAPERS[sh.stations[i]?.pattern ?? 0]; this.fx.burst(p.x, 0.6, p.z, [c.base, c.ink, '#efe3c8'], n, { spread: 0.8, ...o }); };
     const card = (i, n) => { const p = STATIONS[i]; this.fx.burst(p.x, 0.55, p.z, ['#bd8a54', '#d9ab74', '#8c6238'], n, { spread: 0.9, up: 3.4, size: 0.11 }); }, sv = st !== undefined ? this.stations[st] : null, shake = (k) => (this.stage.shake = Math.max(this.stage.shake, k));
     switch (type) {
       case 'spawn': this.add(g); this.ui?.ticket(g); break;
@@ -76,7 +76,7 @@ export class Floor {
       case 'squirm': this.sound(g.def.audio); this.float(this.above(g), 'It is getting loose!', 'bad'); break;
       case 'slipped': this.sound(g.def.audio); this.sound('whoosh'); this.float(this.above(g), 'Wriggled free!', 'bad'); break;
       case 'neutralizing': v?.apply(d.tool, d.region); this.sound(['fish', 'bread', 'cookie'].includes(d.tool) ? 'munch' : 'tool'); break;
-      case 'secured': this.sound('secure'); if (g.def.family === 'creature') this.sound('purr'); this.fx.burst(g.x, 0.7, g.z, ['#ffe9b0', '#f1e3c6', '#e0ac3e'], 10, { size: 0.045, gravity: 3 }); this.float(this.above(g), { switch: 'Off', latch: 'Latched', strap: 'Strapped', pad: 'Padded', band: 'Snapped shut', shield: 'Covered' }[g.method] || 'Bribed', 'good'); break;
+      case 'secured': this.sound('secure'); if (g.def.family === 'creature') this.sound('purr'); this.fx.burst(g.x, 0.7, g.z, ['#ffe9b0', '#f1e3c6', '#e0ac3e'], 10, { size: 0.045, gravity: 3 }); this.float(this.above(g), { none: 'Good bear', switch: 'Off', latch: 'Latched', strap: 'Strapped', pad: 'Padded', band: 'Snapped shut', shield: 'Covered' }[g.method] || 'Bribed', 'good'); break;
       case 'partly': this.sound('secure'); this.float(this.above(g), d.left > 1 ? `${d.left} more` : 'One more'); break;
       case 'wrongTool': this.sound('wrong'); this.suggest(g); this.float(this.above(g), WRONG[g.id] || 'Not that one', 'bad'); break;
       case 'badTiming': this.sound('boing'); v?.react(1); this.float(this.above(g), { pufferfish: 'Too big!', umbrella: 'Close it first', hedgehog: 'Too spiky!' }[g.id] || 'Not now', 'bad'); break;
@@ -141,7 +141,7 @@ export class Floor {
       const sv = g.station && this.stations[g.station.i], on = sv?.parcel && g.station.gift === g;
       v.update(dt, on && !g.tween ? sv.fit(v.size) : null); if (on && !g.tween) { v.root.position.x += sv.pkg.position.x; v.root.position.y += sv.pkg.position.y; v.root.rotation.y += sv.pkg.rotation.y; } v.root.visible = v.root.visible && !(on && (sv.wrapped || (g.contained && sv.lid > 0.98)));
       if (v.treat) v.treat.visible = !on && g.anim !== 'struggle' && g.state !== S.HELD;
-      this.bubble(g, !this.quiet && !g.secured && (g.state === S.ACTIVE || g.state === S.ON_STATION) && (hover === g || this.known(g.id) < 2 || g.thaw > 0));
+      this.bubble(g, !this.quiet && !g.secured && (!g.def.tame || g.thaw > 0) && (g.state === S.ACTIVE || g.state === S.ON_STATION) && (hover === g || this.known(g.id) < 2 || g.thaw > 0));
     }
     for (const [uid, b] of this.bubbles) if (!this.views.has(uid)) { b.removeFromParent(); this.bubbles.delete(uid); }
     for (const sv of this.stations) {
@@ -176,5 +176,5 @@ export class Floor {
     if (pos) { this.ring.position.set(pos.x, pos.y ?? 0.05, pos.z); m.color.set(color || '#ffdf94'); const s = radius * (1 + Math.sin(performance.now() / 180) * 0.025); this.ring.scale.set(s, 1, s); }
   }
 }
-const WRONG = { cat: 'The cat is insulted', goose: 'The goose declines', raccoon: 'It has standards', cactus: 'Still pointy', magnet: 'Clang', teeth: 'Chomp', fan: 'Try the switch', jack: 'Push him down', crab: 'Objection!', robot: 'Does not compute', frog: 'Ribbit?', basketball: 'Boing' };
+const WRONG = { teddy: 'It is fine as it is', cat: 'The cat is insulted', goose: 'The goose declines', raccoon: 'It has standards', cactus: 'Still pointy', magnet: 'Clang', teeth: 'Chomp', fan: 'Try the switch', jack: 'Push him down', crab: 'Objection!', robot: 'Does not compute', frog: 'Ribbit?', basketball: 'Boing' };
 export { makeModel, dist, GIFTS, BELT };

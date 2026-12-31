@@ -13,7 +13,7 @@ import { Bot, playShift } from '../bots.mjs';
 
 const step = (s, sec, fn) => { for (let t = 0; t < sec; t += 1 / 30) { s.update(1 / 30); if (fn?.()) return true; } return false; };
 const quiet = (up = {}, night = 5) => { const s = new Shift({ night, upgrades: up, seed: 3 }); s.spawnT = 1e9; s.eventCd = 1e9; s.intro = []; s.timeLeft = 1e5; return s; };
-const arrive = (s, id, mods = []) => { const g = s.spawn(id, mods); assert.ok(step(s, 8, () => g.state === S.ACTIVE && !g.tween), `${id} reaches the bench`); return g; };
+const arrive = (s, id, mods = []) => { const g = s.spawn(id, mods); assert.ok(step(s, 8, () => (g.state === S.ACTIVE || g.state === S.SECURED) && !g.tween), `${id} reaches the bench`); return g; };
 /** Secures with the real rules: retries while the timing is bad. */
 const calm = (s, g) => step(s, 30, () => {
   if (g.secured) return true;
@@ -30,10 +30,10 @@ const wrap = (s, st) => step(s, 20, () => {
   return k === 'done';
 });
 
-test('all fifteen gifts exist, three per family', () => {
-  assert.equal(GIFT_IDS.length, 15);
+test('all sixteen gifts exist: three per troublesome family, and one that behaves', () => {
+  assert.equal(GIFT_IDS.length, 16);
   const f = {}; GIFT_IDS.forEach((i) => (f[GIFTS[i].family] = (f[GIFTS[i].family] || 0) + 1));
-  assert.deepEqual(Object.values(f), [3, 3, 3, 3, 3]);
+  assert.equal(f.calm, 1); delete f.calm; assert.deepEqual(Object.values(f), [3, 3, 3, 3, 3]);
 });
 for (const id of GIFT_IDS) test(`${id}: arrive, calm, wrap, dispatch, one reward`, () => {
   const s = quiet(); let paid = 0; s.on('delivered', (e) => { paid++; assert.ok(e.coins > 0); });
@@ -134,7 +134,7 @@ test('every upgrade changes the simulation', () => {
   const ins = s({ insurance: 1 }); ins.combo = 5; ins.mistake(); assert.equal(ins.combo, 5); ins.mistake(); assert.equal(ins.combo, 0);
   const gold = (l) => { let n = 0; const x = new Shift({ night: 5, upgrades: { golden: l }, seed: 9 }); x.spawned = 5; for (let i = 0; i < 4000; i++) if (x.pickMods(GIFTS.frog).includes('golden')) n++; return n; };
   assert.ok(gold(3) > gold(0) * 2);
-  assert.equal(UPGRADES.length, 18);                                       // rail and paper have tests of their own above
+  assert.equal(UPGRADES.length, 19);                                       // rail, paper and the elf have tests of their own
 });
 test('new gifts are guaranteed on their night and nights never starve', () => {
   for (let n = 1; n <= 5; n++) for (let seed = 1; seed <= 6; seed++) {
@@ -169,3 +169,25 @@ test('soak: random play on every night reaches no illegal state', () => {
   }
 });
 test('combo tiers follow the configuration', () => { assert.deepEqual(ECONOMY.combo.map((c) => c[0]), [20, 10, 6, 3, 0]); });
+
+test('the teddy settles itself, waits for ever, hurts nobody and pays little', () => {
+  const s = quiet(), g = arrive(s, 'teddy'); assert.ok(g.secured); assert.equal(g.state, S.SECURED); step(s, 60); assert.ok(g.secured && g.onBench); assert.equal(s.stats.escapes, 0); assert.equal(g.hurts({ x: 0, y: 0.9 }), null);
+  let pay; s.on('delivered', (e) => (pay = e.coins)); assert.ok(s.grab(g)); s.drop(g); assert.ok(s.place(g)); step(s, 1); const st = s.stations[0]; assert.ok(wrap(s, st)); s.dispatch(st); assert.ok(pay > 0 && pay < 10);
+  const f = quiet(), ice = arrive(f, 'teddy', ['frozen']); assert.equal(ice.secured, false); while (ice.thaw) f.tap(ice); step(f, 1); assert.ok(ice.secured, 'thaws, then settles');
+});
+test('the teddy is the first lesson and a rare relief later on', () => {
+  assert.equal(new Shift({ night: 1, tutorial: true, seed: 1 }).intro[0], 'teddy'); let n = 0, all = 0; for (let seed = 1; seed < 9; seed++) { const s = new Shift({ night: 5, seed }); for (let i = 0; i < 40; i++) { const id = s.pickGift(); s.recent.push(id); if (s.recent.length > 3) s.recent.shift(); n += id === 'teddy'; all++; } } assert.ok(n > 0 && n / all < 0.12, `${n} of ${all}`);
+});
+test('elf assistant: level 1 only ships, once per present, and never while the chute is jammed', () => {
+  const s = quiet({ elf: 1 }); let paid = 0; s.on('delivered', () => paid++); const st = ready(s, arrive(s, 'teddy')); step(s, 12); assert.equal(s.stage(st), 'sides', 'does not wrap'); assert.ok(wrap(s, st)); s.jam = 2; step(s, 1.9); assert.equal(paid, 0); step(s, 3); assert.equal(paid, 1); assert.equal(s.stats.delivered, 1); assert.equal(st.gift, null); step(s, 5); assert.equal(paid, 1);
+});
+test('elf assistant: level 2 wraps settled simple presents, calms nobody and leaves odd ones alone', () => {
+  const run = (up, id, sec, prep = calm) => { const s = quiet(up); const g = arrive(s, id); if (prep) prep(s, g); s.place(g); step(s, sec); return s; };
+  assert.equal(run({ elf: 2 }, 'teddy', 25).stats.delivered, 1); assert.equal(run({ elf: 3 }, 'crab', 30).stats.delivered, 1); assert.equal(run({ elf: 2 }, 'crab', 30).stats.delivered, 0);
+  const wild = run({ elf: 3, rail: 1 }, 'cat', 20, null); assert.equal(wild.stats.delivered, 0, 'an unfed cat stays your problem');
+  const time = (l) => { const s = quiet({ elf: l }); const g = arrive(s, 'teddy'); s.place(g); let t = 0; step(s, 40, () => { t++; return s.stats.delivered; }); return t; }; assert.ok(time(3) < time(2) * 0.8);
+});
+test('elf assistant keeps its hands off whatever the player is holding, and works beside the machines without doubling up', () => {
+  const s = quiet({ elf: 3 }), st = ready(s, arrive(s, 'teddy')); st.flaps.L.held = true; step(s, 6); assert.ok(!st.flaps.L.on && !st.flaps.R.on); st.flaps.L.held = false; step(s, 20); assert.equal(s.stats.delivered, 1);
+  const all = quiet({ elf: 3, station: 1, wrapper: 1, taper: 1, bow: 1, double: 1 }); let paid = 0; all.on('delivered', () => paid++); for (let i = 0; i < 2; i++) { const g = arrive(all, 'teddy'); assert.ok(all.place(g)); } step(all, 40); assert.equal(paid, 2); assert.equal(all.stats.delivered, 2);
+});

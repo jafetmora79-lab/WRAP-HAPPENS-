@@ -31,11 +31,12 @@ class Game {
       settings: this.settings, setting: () => this.applySettings(), sound: (n) => this.audio.play(n), menu: () => this.menu(), newGame: () => this.newGame(), cont: () => this.cont(), endless: () => this.play({ endless: true }), list: (from) => this.list(from),
       finish: () => this.shift?.finish(), pause: () => this.pause(), resume: () => this.resume(), skip: () => this.endLesson(true), afterSummary: () => this.afterSummary(), buy: (id) => this.buy(id), nextNight: () => this.nextNight(), preview: (id, c) => this.preview(id, c), shopEndless: () => this.shop(),
     });
+    this.workshop.crew.onSay = (text, at) => this.ui.say(text, () => this.floor.screen(at()));
     this.applySettings();
     addEventListener('pointerdown', () => this.audio.unlock()); addEventListener('keydown', (e) => { this.audio.unlock(); if (e.key === 'Escape' && !e.repeat && !document.querySelector('dialog[open]')) { if (this.mode === 'play') this.pause(); else if (this.mode === 'paused' && this.ui.shown === 'pause') this.resume(); } });
     addEventListener('blur', () => this.mode === 'play' && !this.keepRunning && this.pause()); document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode === 'play') this.pause(); this.audio.hold(document.hidden); });
     onModel((id) => { this.snap.forget(`gift:${id}`); this.snap.forget(`dark:${id}`); clearTimeout(this.refresh); });
-    Object.keys(MODELS).filter((id) => !MODELS[id].optional).forEach(loadModel);
+    Object.keys(MODELS).forEach(loadModel);
     this.stage.go('menu', true); this.menu(); this.last = performance.now(); requestAnimationFrame((t) => this.loop(t));
   }
   applySettings() { this.audio.apply(); this.stage.motion = this.settings.motion; if (this.stage.quality !== this.settings.quality || !this.qset) { this.qset = true; this.stage.setQuality(this.settings.quality); } Save.saveSettings(this.settings); }
@@ -44,16 +45,18 @@ class Game {
 
   /** Behind every menu a simulated elf keeps working. */
   demo(up) {
-    this.shift = null; this.demoShift = new Shift({ night: 5, upgrades: up ?? { station: 1, rail: 1, holding: 1, taper: 1, bow: 1, snacks: 1, nimble: 3 }, seed: (Math.random() * 1e6) | 0 }); this.demoShift.eventCd = 1e9; this.bot = new Bot(this.demoShift, 'average'); this.floor.start(this.demoShift, { quiet: true }); this.floor.showTools({ night: 5 });
+    this.shift = null; this.demoShift = new Shift({ night: 5, upgrades: up ?? { station: 1, rail: 1, holding: 1, taper: 1, bow: 1, snacks: 1, nimble: 3 }, seed: (Math.random() * 1e6) | 0 }); this.demoShift.eventCd = 1e9; this.bot = new Bot(this.demoShift, 'average'); this.floor.start(this.demoShift, { quiet: true }); this.floor.showTools({ night: 5 }); this.staff(up ? this.save?.night : 3, up);
   }
-  menu() { this.mode = 'menu'; this.input.enabled = false; this.input.cancel?.(); this.ui.stopHud(); this.audio.setBelt(false); if (!this.demoShift) { this.demo(); this.workshop.unload(); } this.stage.go('menu'); this.ui.menu(this.save); }
+  /** Who is at work and how festive the room is. */
+  staff(night = 1, up = {}) { this.workshop.scenery.dress(this.save?.completed ? 5 : night); this.workshop.crew.staff(night, up); }
+  menu() { this.mode = 'menu'; this.ui.hush(); this.workshop.crew.scene('menu'); this.input.enabled = false; this.input.cancel?.(); this.ui.stopHud(); this.audio.setBelt(false); if (!this.demoShift) { this.demo(); this.workshop.unload(); } this.stage.go('menu'); this.ui.menu(this.save); }
   newGame() { this.save = Save.fresh(); Save.persist(this.save); this.play(); }
   cont() { const s = this.save; if (s.completed) this.shop(); else if (s.stats.shifts > 0) this.shop(); else this.play(); }
   play({ endless = false } = {}) {
     const s = this.save, night = endless ? 5 : s.night, cfg = endless ? ENDLESS : NIGHTS[night - 1];
     this.demoShift = null; this.floor.days = 0; this.workshop.incident(0); this.workshop.unload();
     this.shift = new Shift({ night, upgrades: { ...s.up }, endless, retries: endless ? 0 : s.retries, tutorial: !endless && night === 1 && !s.tutorial });
-    this.floor.start(this.shift); this.mode = 'intro'; this.input.enabled = false; this.stage.go('work'); this.ui.stopHud();
+    this.floor.start(this.shift); this.staff(night, s.up); this.workshop.crew.scene('work'); this.mode = 'intro'; this.input.enabled = false; this.stage.go('work'); this.ui.stopHud();
     this.shift.on('ended', (r) => this.ended(r)); this.shift.on('event', (e) => { const [t, sub] = EVENTS[e.id]; this.ui.banner(t, e.gift ? `Everyone wants the same thing: ${GIFTS[e.gift].name}` : sub); }); this.shift.on('quota', () => this.ui.banner('Quota met!', 'Keep wrapping for bonus coins, or finish the shift', 4200)); this.shift.on('hurry', ({ short }) => { this.audio.play('hurry'); this.ui.banner('Thirty seconds!', short > 0 ? `${short} more to go` : ''); }); this.shift.on('fed', () => this.input.taken()); this.shift.on('slipped', () => { if (this.input.press) this.input.letGo(this.input.press); });
     const fresh = cfg.unlocks.filter((id) => !s.gifts[id]?.seen); this.ui.intro(night, cfg, fresh, (id) => this.giftIcon(id), this.shift.quota, () => this.begin());
   }
@@ -62,16 +65,22 @@ class Game {
   pause() { if (this.mode !== 'play') return; this.mode = 'paused'; this.input.cancel(); this.input.enabled = false; this.audio.setBelt(false); this.ui.pause(); }
   resume() { this.ui.clear(); this.mode = 'play'; this.input.enabled = true; this.last = performance.now(); }
   ended(r) {
-    if (this.mode !== 'play') return; this.mode = 'ending'; this.input.cancel(); this.input.enabled = false; this.lesson = null; this.ui.coach(null); this.audio.setBelt(false); this.audio.play(r.success ? 'shiftEnd' : 'fail'); this.wasDone = this.save.completed; const fresh = Save.bank(this.save, r); this.result = r; if (r.success) this.floor.shift.emit('quota', {});
-    setTimeout(() => { if (this.mode !== 'ending') return; this.mode = 'summary'; this.ui.stopHud(); this.stage.go('shop'); this.ui.summary(r, fresh, (id) => this.giftIcon(id), this.save, r.night === 5 && r.success && !this.wasDone && !r.endless ? "See Santa's verdict" : 'Open the catalogue'); }, 1500);
+    if (this.mode !== 'play') return; this.mode = 'ending'; this.input.cancel(); this.input.enabled = false; this.lesson = null; this.ui.coach(null); this.audio.setBelt(false); this.audio.play(r.success ? 'shiftEnd' : 'fail'); this.wasDone = this.save.completed; const fresh = Save.bank(this.save, r); this.result = r; this.ui.hush(); this.workshop.crew.scene('report', { grade: gradeOf(r) }); if (r.success) this.floor.shift.emit('quota', {});
+    setTimeout(() => { if (this.mode !== 'ending') return; this.mode = 'summary'; this.ui.stopHud(); this.stage.go('report'); this.ui.summary(r, fresh, (id) => this.giftIcon(id), this.save, r.night === 5 && r.success && !this.wasDone && !r.endless ? "See Santa's verdict" : 'Open the catalogue'); }, 1500);
   }
-  afterSummary() { if (this.save.completed && !this.wasDone && !this.result.endless) { this.wasDone = true; this.mode = 'final'; this.stage.go('menu'); this.demo(this.save.up); this.audio.play('quota'); this.party = 6; this.ui.final(this.save); } else this.shop(); }
-  shop() { this.mode = 'shop'; this.stage.go('shop'); this.input.enabled = false; this.ui.stopHud(); if (this.shift || !this.demoShift) { this.demo({ ...this.save.up }); } this.floor.machines.sync(this.save.up); this.ui.shop(this.save, (id) => this.upIcon(id), this.nextLabel()); }
+  afterSummary() { if (this.save.completed && !this.wasDone && !this.result.endless) { this.wasDone = true; this.finale(); } else this.shop(); }
+  /** Christmas morning: everyone on the deck for a few seconds, then Santa's evaluation. Any click or key skips it. */
+  finale() {
+    this.mode = 'finale'; this.ui.stopHud(); this.demo(this.save.up); this.staff(5, this.save.up); this.workshop.crew.scene('finale'); this.stage.go('finale', true); this.audio.play('quota'); this.party = 8; this.wait = 8;
+    this.ui.finale(() => { this.wait = 0; });
+  }
+  verdict() { this.mode = 'final'; this.ui.final(this.save); }
+  shop() { this.mode = 'shop'; if (this.workshop.crew.mode !== 'work') this.workshop.crew.scene('work'); this.stage.go('shop'); this.input.enabled = false; this.ui.stopHud(); if (this.shift || !this.demoShift) { this.demo({ ...this.save.up }); } this.floor.machines.sync(this.save.up); this.ui.shop(this.save, (id) => this.upIcon(id), this.nextLabel()); }
   nextLabel() { const s = this.save; return s.completed ? 'Start endless shift' : s.retries ? `Retry night ${s.night}` : `Start night ${s.night}`; }
   nextNight() { this.play({ endless: this.save.completed }); }
   buy(id) {
     const s = this.save, l = s.up[id] || 0, u = UPGRADE[id], c = upgradeCost(id, l); if (l >= u.max || c > s.coins || (u.night || 1) > (s.completed ? 5 : s.night)) { this.audio.play('deny'); return false; }
-    s.coins -= c; s.up[id] = l + 1; Save.persist(s); this.audio.play('buy'); this.floor.machines.sync(s.up, true); return true;
+    s.coins -= c; s.up[id] = l + 1; Save.persist(s); this.audio.play('buy'); this.floor.machines.sync(s.up, true); this.staff(s.night, s.up); return true;
   }
   list(from) { const back = () => (from === 'shop' ? this.shop() : this.menu()); this.ui.list(this.save, (id, dark) => this.giftIcon(id, dark), back); }
   preview(id, canvas) {
@@ -84,16 +93,19 @@ class Game {
     const live = this.shift || this.demoShift, play = this.mode === 'play';
     if (play) live.update(dt); else if (this.demoShift) { this.demoShift.update(dt); this.bot.update(dt); if (this.demoShift.over) this.demo(this.mode === 'menu' ? undefined : { ...this.save.up }); }
     const ptr = this.input.update(dt); if (this.mode !== 'paused') this.floor.update(dt, { hover: ptr.hover });
-    const s = this.shift || this.demoShift, first = s.beltLine; this.workshop.update(dt, { belt: this.mode !== 'paused' ? s.beltV : 0, curtain: first.some((g) => g.x > -7.3 && g.x < -6.3), ready: s.stations.some((q) => s.stage(q) === 'done'), progress: this.shift ? 1 - s.timeLeft / s.totalTime : undefined });
+    const s = this.shift || this.demoShift, first = s.beltLine; this.workshop.update(dt, { belt: this.mode !== 'paused' ? s.beltV : 0, curtain: first.some((g) => g.x > -7.3 && g.x < -6.3), ready: s.stations.some((q) => s.stage(q) === 'done'), still: this.mode === 'paused', progress: this.shift ? 1 - s.timeLeft / s.totalTime : undefined });
     if (play) {
       this.audio.setBelt(!!s.beltMoving); this.ui.tick(s, this.save.coins, this.input.hint); if (s.timeLeft < 10 && !s.tutorial) { const n = Math.ceil(s.timeLeft); if (n !== this.tock) { this.tock = n; this.audio.play('tock'); } }
       if (this.lesson?.done) this.endLesson(); else if (this.lesson) { const st = this.lesson.step(); if (st) { st.dt = dt; this.ui.coach(st, st.path?.map((v) => this.floor.screen(v))); } }
     }
-    if (this.party > 0) { this.party -= dt; if (Math.random() < dt * 7) this.floor.fx.burst(-2.5 + Math.random() * 5, 1.6, Math.random(), ['#c23a30', '#3f7a4c', '#f1e3c6', '#e0ac3e'], 24, { up: 4, gravity: 3.4, life: 2, size: 0.09 }); }
+    if (this.mode === 'finale' && (this.wait -= dt) <= 0) this.verdict(); this.ui.follow();
+    if (this.party > 0) { this.party -= dt; if (Math.random() < dt * 7) this.floor.fx.burst(this.stage.view === 'finale' ? 0.6 + Math.random() * 4.4 : -2.5 + Math.random() * 5, 1.6, this.stage.view === 'finale' ? -1.4 - Math.random() * 1.6 : Math.random(), ['#c23a30', '#3f7a4c', '#f1e3c6', '#e0ac3e'], 24, { up: 4, gravity: 3.4, life: 2, size: 0.09 }); }
     this.stage.update(dt, this.input.m);
     if (this.show) { const q = this.show; q.t += dt; if (q.drag === undefined) q.yaw += dt * q.spin; q.m.mixer?.update(dt); q.m.rig?.update(dt, { anim: 'idle', t: q.t, v: 0, gait: 0, alert: 0, spikes: 0, open: 0, y: 0 }, !!q.m.mixer); q.m.anim?.({ alert: 0, open: ['jack', 'umbrella'].includes(this.ui.cur) ? 0.5 + 0.5 * Math.sin(q.t * 1.5) : 0, moving: 1, on: 1, spikes: 0, inflate: 0, unwind: 0 }, q.t, dt, { secured: false, speed: 0.5 }); this.snap.draw(q.root, q.canvas, { yaw: q.yaw, tilt: 0.2, fit: q.fit }); }
     this.stage.render();
   }
 }
+/** What Santa makes of a shift. */
+const gradeOf = (r) => (!r.success ? 'poor' : r.endless ? (r.delivered >= 25 ? 'great' : 'fine') : r.delivered >= r.quota * 1.25 || (r.perfect >= r.delivered * 0.6 && r.escapes <= 2) ? 'great' : 'fine');
 const game = new Game();
 if (import.meta.env.DEV) import('./dev.js').then((m) => m.install(game));

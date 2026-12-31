@@ -1,6 +1,6 @@
 // Global art direction. Change these to re-grade everything procedural in one go.
 export const PALETTE = {
-  wood: '#9a6238', woodDark: '#5d3820', woodLight: '#bf8850', bench: '#b07a48',
+  wood: '#9a6238', woodDark: '#5d3820', woodLight: '#bf8850', woodMid: '#83502d', bench: '#b07a48',
   red: '#a8322a', redDeep: '#7c211d', green: '#3f6b3f', greenDeep: '#274a33', cream: '#f1e3c6', gold: '#d9a441',
   brass: '#c08a35', iron: '#3c3a40', steel: '#9aa3ab', snow: '#e9f1f6', ice: '#a9dcee',
   black: '#24201f', white: '#f6f1e6', rubber: '#d6703a', leather: '#7d4a28', foam: '#e8c6c9', skin: '#e0ae88', night: '#1c2f4d',

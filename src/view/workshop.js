@@ -4,7 +4,9 @@ import { PALETTE as P, LIGHT, PAPERS } from '../config/palette.js';
 import { BENCH, BELT, CHUTE } from '../config/layout.js';
 import { geo, put, group, mat, glow, bake, canvasTexture, halo, paperMat, ribbonMat, shadows, blob } from './kit.js';
 import { logWall } from './logwall.js';
-import { loadEnv, kitMesh, loadTexture, loadModel, instance } from './assets.js';
+import { loadEnv, kitMesh, loadTexture } from './assets.js';
+import { Scenery, DECK, DOOR, COUNTER } from './scenery.js';
+import { Crew } from './crew.js';
 
 export const FLOOR = -2.3, BACK = -6.4, LEFT = -7.0, RIGHT = 7.4, TOP = 4.4;
 const rnd = (() => { let s = 7; return (a = 0, b = 1) => { s = (s * 16807) % 2147483647; return a + (b - a) * (s / 2147483647); }; })();
@@ -63,6 +65,7 @@ export class Workshop {
     this.lightSpots = [];
     this.room(); this.lights(); this.bench(); this.conveyor(); this.chute(); this.backdrop(); this.decor(); this.snow();
     this.bulbs();
+    this.scenery = new Scenery(this.root); this.crew = new Crew(this.root, this.scenery);
     this.imported();
   }
   room() {
@@ -71,7 +74,7 @@ export class Workshop {
     this.floor.receiveShadow = true;
     put(r, new THREE.PlaneGeometry(RIGHT - LEFT, 13), new THREE.MeshStandardMaterial({ map: plankTexture('#5a3821', '#2e1a0e', 8, [2, 3]), roughness: 0.95 }), [(LEFT + RIGHT) / 2, TOP - 0.05, 0], [Math.PI / 2, 0, 0]);
     const wins = [{ x: -3.35, y: -0.1, w: 1.9, h: 2.35 }, { x: 2.0, y: -0.1, w: 1.9, h: 2.35 }];
-    const back = logWall(LEFT, RIGHT, FLOOR, TOP, wins); back.position.z = BACK; r.add(back);
+    const back = logWall(LEFT, RIGHT, FLOOR, TOP, [...wins, { x: DOOR.x - DOOR.w / 2, y: FLOOR, w: DOOR.w, h: DOOR.h }]); back.position.z = BACK; r.add(back);
     const view = new THREE.MeshBasicMaterial({ map: windowView(), color: '#c9d6ea' });
     for (const o of wins) {
       const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
@@ -148,9 +151,9 @@ export class Workshop {
     this.root.add(bake(c));
     this.rollers = [put(this.root, geo.cyl(R - 0.006, R - 0.006, 1.06, 10), 'steel', [xe, y - R, z], [Math.PI / 2, 0, 0])];
     // arrival bell
-    const bell = this.bell = group(this.root, -3.3, 1.12, BELT.z - 0.78);
+    const bell = this.bell = group(this.root, -2.86, 0.98, -1.5);
     put(bell, geo.cyl(0.05, 0.17, 0.2, 10), 'brass', [0, -0.12, 0]); put(bell, geo.ball(0.05, 1), 'iron', [0, -0.25, 0]);
-    const post = group(this.root); put(post, geo.box(0.1, 1.4, 0.1), 'woodDark', [-3.3, 0.5, BELT.z - 0.98]); put(post, geo.box(0.08, 0.08, 0.34), 'iron', [-3.3, 1.16, BELT.z - 0.86]); this.root.add(bake(post));
+    const post = group(this.root); put(post, geo.box(0.08, 1.2, 0.08), 'woodDark', [-2.96, 0.45, -1.56]); put(post, geo.box(0.2, 0.06, 0.06), 'iron', [-2.88, 1.02, -1.52]); this.root.add(bake(post));
   }
   chute() {
     const c = group(this.root, CHUTE.x + 0.1, 0, CHUTE.z);
@@ -172,35 +175,26 @@ export class Workshop {
     this.leverArm = group(this.lever, 0, 0.1, 0); put(this.leverArm, geo.cyl(0.035, 0.035, 0.6, 7), 'brass', [0, 0.3, 0]); put(this.leverArm, geo.ball(0.11, 1), 'red', [0, 0.64, 0]); this.leverArm.rotation.z = 0.5; shadows(this.lever);
     this.leverPull = 0;
     // the sleigh that fills up behind the chute
-    const s = group(this.root, 6.0, FLOOR, -2.7); s.rotation.y = -0.25;
+    const s = group(this.root, 6.55, FLOOR, -2.35); s.rotation.y = -0.25;
     put(s, geo.box(1.9, 0.75, 1.5, 0.12), 'red', [0, 0.85, 0]); put(s, geo.box(0.16, 1.2, 1.5, 0.08), 'redDeep', [0.98, 1.2, 0]); put(s, geo.box(0.5, 0.5, 1.5, 0.12), 'redDeep', [-1.0, 0.95, 0], [0, 0, 0.5]);
     for (const z of [-0.6, 0.6]) { put(s, geo.box(2.7, 0.08, 0.1, 0.03), 'gold', [0, 0.12, z]); put(s, geo.torus(0.3, 0.05, 5, 8, 2.6), 'gold', [-1.36, 0.42, z], [0, 0, 1.8]); for (const x of [-0.6, 0.6]) put(s, geo.box(0.08, 0.5, 0.08, 0.01), 'gold', [x, 0.32, z]); }
     put(s, geo.box(1.95, 0.07, 1.55, 0.03), 'gold', [0, 1.23, 0]);
-    this.root.add(bake(s)); this.sleigh = group(this.root, 6.0, FLOOR + 1.1, -2.7); this.sleigh.rotation.y = -0.25; this.sleighCount = 0;
+    this.root.add(bake(s)); this.sleigh = group(this.root, 6.55, FLOOR + 1.1, -2.35); this.sleigh.rotation.y = -0.25; this.sleighCount = 0;
   }
   /** Adds one delivered present to the sleigh (purely for show, capped). */
   load(pattern) {
     const n = this.sleighCount++;
-    if (n >= 26) return;
+    if (n >= 18) return;
     const row = n % 9, layer = Math.floor(n / 9), s = 0.42 + ((n * 7) % 5) * 0.03;
     const g = bake(gifty(null, s, s * 0.85, s, pattern, [0, 0, 0]), { receive: false }); g.position.set(-0.62 + (row % 3) * 0.6 + (layer % 2) * 0.08, 0.05 + layer * 0.38, -0.48 + Math.floor(row / 3) * 0.48); g.rotation.y = n * 0.7; g.userData.pop = 1; this.sleigh.add(g);
   }
-  unload() { this.sleigh.clear(); this.sleighCount = 0; }
+  unload() { this.sleigh.clear(); this.sleighCount = 0; this.scenery.clearPile(); }
   backdrop() {
-    // a second production line, far desks: the factory goes on without you
-    const c = group(this.root), z = -4.7, y = -0.72;
-    put(c, geo.box(14.6, 0.1, 0.8, 0), '#4a433f', [0.2, y, z]);
-    for (const s of [-1, 1]) put(c, geo.box(14.6, 0.2, 0.1, 0), 'wood', [0.2, y + 0.03, z + s * 0.45]);
-    for (let x = -6; x < 7; x += 2.2) put(c, geo.box(0.16, 1.5, 0.7, 0), 'woodDark', [x, y - 0.8, z]);
+    const c = group(this.root);
     // pipes with brass collars over the second line
     put(c, geo.cyl(0.1, 0.1, 14.6, 8), 'brass', [0.2, 3.35, BACK + 0.45], [0, 0, Math.PI / 2]);
     for (let x = -6; x < 7; x += 1.9) put(c, geo.cyl(0.15, 0.15, 0.14, 8), 'iron', [x, 3.35, BACK + 0.45], [0, 0, Math.PI / 2]);
     this.root.add(bake(c, { cast: false }));
-    this.parade = [];
-    for (let i = 0; i < 9; i++) { const s = 0.5 + rnd(0, 0.22), g = bake(gifty(null, s, s * rnd(0.7, 1.1), s, i % 5, [0, 0, 0]), { cast: false }); g.position.set(-7 + i * 1.62, y + 0.05, z); g.rotation.y = rnd(-0.4, 0.4); this.root.add(g); this.parade.push(g); }
-    // a stamping press that never stops
-    const press = group(this.root, 4.75, y, z); put(press, geo.box(0.16, 1.7, 0.16), 'iron', [-0.62, 0.7, -0.3]); put(press, geo.box(0.16, 1.7, 0.16), 'iron', [0.62, 0.7, -0.3]); put(press, geo.box(1.5, 0.24, 0.5), 'red', [0, 1.6, -0.2]); put(press, geo.cyl(0.2, 0.2, 0.1, 12), 'brass', [0, 1.6, 0.08], [Math.PI / 2, 0, 0]);
-    this.stamp = group(press, 0, 1.1, 0); put(this.stamp, geo.cyl(0.06, 0.06, 0.7, 7), 'steel', [0, 0.3, 0]); put(this.stamp, geo.box(0.6, 0.12, 0.6), 'brass');
     this.gears = [[5.6, 2.55, 0.5, 1], [6.32, 2.2, 0.34, -1.47]].map(([x, gy, r, k]) => { const g = group(this.root, x - 11.8, gy, BACK + 0.32); put(g, geo.cyl(r, r, 0.1, 18), 'brass', [0, 0, 0], [Math.PI / 2, 0, 0]); put(g, geo.cyl(r * 0.3, r * 0.3, 0.16, 8), 'iron', [0, 0, 0], [Math.PI / 2, 0, 0]); const teeth = Math.round(r * 24); for (let i = 0; i < teeth; i++) { const a = (i / teeth) * Math.PI * 2; put(g, geo.box(0.09, 0.09, 0.1, 0), 'brass', [Math.cos(a) * (r + 0.03), Math.sin(a) * (r + 0.03), 0], [0, 0, a]); } const b = bake(g, { cast: false }); this.root.add(b); g.removeFromParent(); return { b, k }; });
   }
   decor() {
@@ -209,13 +203,6 @@ export class Workshop {
     const d = group(r); for (const z of [-5.6, -2.4]) put(d, geo.box(14.6, 0.36, 0.36, 0.04), 'woodDark', [0.2, 3.82, z]);
     this.root.add(bake(d));
     garland(d, [-6.6, 3.55, -2.2], [-2.2, 3.55, -2.2], 0.62, L); garland(d, [-2.2, 3.55, -2.2], [2.6, 3.55, -2.2], 0.62, L); garland(d, [2.6, 3.55, -2.2], [7, 3.55, -2.2], 0.62, L);
-    // tree
-    const t = group(r, 6.25, FLOOR, -5.1);
-    put(t, geo.cyl(0.16, 0.2, 0.6, 7), 'woodDark', [0, 0.3, 0]); put(t, geo.cyl(0.42, 0.34, 0.4, 9), 'red', [0, 0.2, 0]);
-    for (let i = 0; i < 5; i++) { const R = 1.12 - i * 0.2; put(t, geo.cone(R, 1.05, 9), i % 2 ? 'greenDeep' : 'green', [0, 0.95 + i * 0.58, 0], [0, i * 0.7, 0]); for (let k = 0; k < 6; k++) { const a = k * 1.05 + i * 0.6, q = R * 0.82; if ((k + i) % 2) L.push([6.25 + Math.cos(a) * q, FLOOR + 0.62 + i * 0.58, -5.1 + Math.sin(a) * q, ['#ffcf73', '#ff6a4d', '#8ecbff'][k % 3]]); else put(t, geo.ball(0.09, 1), ['red', 'gold', 'cream'][k % 3], [Math.cos(a) * q, 0.58 + i * 0.58, Math.sin(a) * q]); } }
-    const star = canvasStar(); put(t, star, glow('#ffd76a', 1.4), [0, 4.0, 0]); halo(r, '#ffd76a', 1.5, [6.25, FLOOR + 4.05, -5.0], 0.55);
-    gifty(t, 0.6, 0.5, 0.5, 0, [-0.8, 0, 0.7], 0.3); gifty(t, 0.45, 0.6, 0.45, 2, [-0.2, 0, 1.0], -0.4); gifty(t, 0.7, 0.35, 0.5, 4, [0.6, 0, 0.9], 0.2);
-    r.add(bake(t));
     // clock: tells the real time left in the shift
     const c = this.clock = group(r, 0.18, 1.95, BACK + 0.34);
     put(c, geo.cyl(0.78, 0.78, 0.16, 20), 'woodDark', [0, 0, 0], [Math.PI / 2, 0, 0]); put(c, geo.torus(0.74, 0.07, 6, 22), 'brass', [0, 0, 0.08]);
@@ -224,9 +211,9 @@ export class Workshop {
     this.hand = group(c, 0, 0, 0.12); put(this.hand, geo.box(0.05, 0.56, 0.02, 0), 'black', [0, 0.24, 0]); this.hand2 = group(c, 0, 0, 0.14); put(this.hand2, geo.box(0.025, 0.62, 0.02, 0), 'red', [0, 0.24, 0]); put(c, geo.ball(0.06, 1), 'brass', [0, 0, 0.14]);
     // the incident board
     const s = this.board = group(r, 5.05, 1.75, BACK + 0.4); put(s, geo.box(1.5, 1.05, 0.08), 'woodDark'); this.boardFace = put(s, new THREE.PlaneGeometry(1.4, 0.95), new THREE.MeshStandardMaterial({ roughness: 0.8 }), [0, 0, 0.05]); this.incident(0);
-    // rug, paper rolls in a stand, spools
-    const rug = put(r, new THREE.PlaneGeometry(4.6, 4.6), new THREE.MeshStandardMaterial({ map: loadTexture('rug.png'), roughness: 1, color: '#c9b8a8' }), [0.3, FLOOR + 0.015, -3.0], [-Math.PI / 2, 0, 0]); rug.receiveShadow = true;
-    const k = group(r, -4.9, FLOOR, -2.7); put(k, geo.box(1.3, 0.7, 0.7), 'wood', [0, 0.35, 0]); for (let i = 0; i < 6; i++) put(k, geo.cyl(0.12, 0.12, 1.7, 9), paperMat(i % 5), [-0.45 + (i % 3) * 0.42, 1.25 + (i % 2) * 0.2, -0.12 + (i > 2 ? 0.3 : 0)], [rnd(-0.12, 0.12), 0, rnd(-0.16, 0.16)]);
+    // rug by the tree, paper rolls in a stand
+    const rug = put(r, new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshStandardMaterial({ map: loadTexture('rug.png'), roughness: 1, color: '#c9b8a8' }), [-3.85, DECK + 0.008, -2.3], [-Math.PI / 2, 0, 0], [1.25, 0.7, 1]); rug.receiveShadow = true;
+    const k = group(r, -2.35, DECK, -3.05); put(k, geo.box(0.8, 0.5, 0.5), 'wood', [0, 0.25, 0]); for (let i = 0; i < 6; i++) put(k, geo.cyl(0.075, 0.075, 1.15, 9), paperMat(i % 5), [-0.26 + (i % 3) * 0.26, 0.82 + (i % 2) * 0.14, -0.08 + (i > 2 ? 0.18 : 0)], [rnd(-0.1, 0.1), 0, rnd(-0.14, 0.14)]);
     r.add(bake(k));
   }
   incident(days) {
@@ -258,14 +245,12 @@ export class Workshop {
       place('shelves', [-5.25, FLOOR, -5.85], [0, 4.4, 0.9], 0, () => this.toys()),
       place('HK_workbench', [-2.3, FLOOR, -5.55], [2.3, 1.45, 0], 0),
       place('HK_workbench', [3.0, FLOOR, -5.5], [2.3, 1.45, 0], 0),
-      place('HK_barrel_crate', [-6.1, FLOOR, -3.3], [1.5, 0, 0], 0.5),
-      place('HK_barrel_crate', [4.4, FLOOR, -3.3], [1.4, 0, 0], -0.4),
       place('HK_lantern', [-0.95, 0.75, -5.85], [0, 1.15, 0], -Math.PI / 2, () => halo(r, '#ffb45c', 2.2, [-0.95, 1.1, -5.2], 0.5)),
       place('HK_lantern', [1.32, 0.75, -5.85], [0, 1.15, 0], -Math.PI / 2, () => halo(r, '#ffb45c', 2.2, [1.32, 1.1, -5.2], 0.5)),
       place('post', [LEFT + 0.5, FLOOR, BACK + 0.5], [0.7, 6.3, 0.6], 0), place('post', [RIGHT - 0.4, FLOOR, BACK + 0.5], [0.7, 6.3, 0.6], 0),
       place('beam', [-3.4, 3.3, -2.4], [7.4, 0.5, 0.5], 0), place('beam', [3.8, 3.3, -2.4], [7.4, 0.5, 0.5], 0),
-      place('HK_counter', [-0.3, FLOOR, -3.0], [3.6, 1.35, 0.9], 0),
-      loadModel('elf').then((ok) => { if (ok) { const e = instance('elf').root; e.scale.multiplyScalar(1.7); e.position.set(-2.3, FLOOR, -3.9); r.add(e); } }),
+      place('HK_counter', [COUNTER.x, DECK, COUNTER.z], [2.3, COUNTER.top - DECK, 0.72], 0),
+      this.scenery.load(), this.crew.load(),
     ]);
     await this.ready;
   }
@@ -291,8 +276,7 @@ export class Workshop {
     this.bellSwing = Math.max(0, (this.bellSwing || 0) - dt); this.bell.rotation.z = Math.sin(t * 24) * 0.6 * this.bellSwing;
     this.leverPull = Math.max(0, this.leverPull - dt * 2.4); this.leverArm.rotation.z = 0.5 - Math.sin(Math.min(1, this.leverPull) * Math.PI) * 1.1;
     this.arrow.position.x = CHUTE.x + Math.sin(t * 3) * 0.05; this.arrowMat.opacity += ((s.ready ? 0.65 + Math.sin(t * 6) * 0.3 : 0.12) - this.arrowMat.opacity) * Math.min(1, dt * 8);
-    for (const g of this.parade) { g.position.x += dt * 0.42; if (g.position.x > 7.2) g.position.x -= 14.6; const n = Math.abs(g.position.x - 4.75); g.scale.y = n < 0.3 ? 0.72 + n : Math.min(1, g.scale.y + dt * 3); }
-    this.stamp.position.y = 1.15 - Math.max(0, Math.sin((t * 0.42 * Math.PI * 2) / 1.62)) ** 6 * 0.62;
+    if (!s.still) { this.scenery.update(dt, this.power); this.crew.update(dt); }
     this.gears.forEach(({ b, k }) => (b.rotation.z = t * 0.5 * k));
     for (const g of this.sleigh.children) if (g.userData.pop > 0) { g.userData.pop = Math.max(0, g.userData.pop - dt * 3); g.scale.setScalar(1 - g.userData.pop ** 2); }
     const p = this.flicker > 0 ? (Math.sin(t * 31) + Math.sin(t * 47) > 0.2 ? 1 : 0.18) : 1; this.flicker = Math.max(0, this.flicker - dt); this.power += (p - this.power) * Math.min(1, dt * 30);
@@ -303,4 +287,3 @@ export class Workshop {
     this.hand.rotation.z = -(s.progress ?? t / 60) * Math.PI * 2; this.hand2.rotation.z = -Math.floor(t) * (Math.PI / 30);
   }
 }
-function canvasStar() { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 + Math.PI / 2, r = i % 2 ? 0.12 : 0.28; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } return new THREE.ExtrudeGeometry(s, { depth: 0.08, bevelEnabled: false }); }

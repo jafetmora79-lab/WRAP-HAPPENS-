@@ -37,7 +37,7 @@ export class Bot {
     if (g.thaw) return [0.25, () => s.tap(g)];
     if (g.method === 'latch' || g.method === 'switch') return g.b.phase === 'warn' ? null : [k.tool * 0.6, () => s.tap(g)];
     if (g.id === 'umbrella' && g.b.phase === 'big') return [k.tool * 0.5, () => s.tap(g)];
-    if (g.b.phase === 'big' || g.b.spook > 0) return null;
+    if (g.b.phase === 'big' || g.b.spook > 0 || g.def.tame) return null;
     return [k.tool * (g.uses ? 0.7 : 1), () => { if (this.rng() > k.miss) s.useTool(g.method, g); }];
   }
   update(dt) {

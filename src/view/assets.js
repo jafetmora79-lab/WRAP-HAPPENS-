@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { MODELS } from '../config/models.js';
+import { MODELS, PEOPLE, DECOR } from '../config/models.js';
 import { KIT_GRADE } from '../config/palette.js';
 import { grade } from './kit.js';
 import { AUTO, autoRig, Rig, POSES } from './rigs.js';
@@ -12,7 +12,8 @@ const ready = new Map();
 const listeners = new Set();
 export const onModel = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 export const hasModel = (id) => ready.has(id);
-export const modelIds = () => [...ready.keys()];
+export const modelIds = () => [...ready.keys()].filter((id) => MODELS[id]);
+export const model = (id) => ready.get(id);
 
 async function fetchGltf(url) {
   const res = await fetch(url);
@@ -35,7 +36,7 @@ function normalise(scene, cfg = {}) {
   return { inner, size: size.multiplyScalar(k) };
 }
 export async function loadModel(id) {
-  const cfg = MODELS[id];
+  const cfg = MODELS[id] || PEOPLE[id];
   try {
     const gltf = await fetchGltf(`${import.meta.env.BASE_URL}assets/models/${cfg.file}`);
     const { inner, size } = normalise(gltf.scene, cfg);
@@ -45,7 +46,7 @@ export async function loadModel(id) {
     listeners.forEach((f) => f(id));
     return true;
   } catch (e) {
-    if (!cfg.optional) console.info(`[models] ${cfg.file} not available (${e.message}); using the procedural stand-in`);
+    console.info(`[models] ${cfg.file} not available (${e.message}); using the procedural stand-in`);
     return false;
   }
 }
@@ -69,6 +70,16 @@ export function loadEnv(name) {
     return { geometry: mesh.geometry, matrix: mesh.matrixWorld.clone().premultiply(new THREE.Matrix4().makeTranslation(-c.x, -box.min.y, -c.z)), material, size };
   }).catch((e) => { console.info(`[environment] ${name} skipped (${e.message})`); return null; }));
   return env.get(name);
+}
+const decor = new Map();
+/** A finished prop in its own colours: stood on y = 0 at its registered height. Clones share geometry and material. Null if missing. */
+export async function loadDecor(name) {
+  if (!decor.has(name)) decor.set(name, fetchGltf(`${import.meta.env.BASE_URL}assets/environment/${name}.glb`).then((g) => {
+    const cfg = DECOR[name], { inner, size } = normalise(g.scene, cfg), k = cfg.height / size.y; inner.scale.multiplyScalar(k); size.multiplyScalar(k);
+    inner.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.material.roughness = Math.max(0.6, m.material.roughness); m.material.metalness = Math.min(0.2, m.material.metalness); m.material.envMapIntensity = 0.6; } });
+    return { inner, size };
+  }).catch((e) => { console.info(`[environment] ${name} skipped (${e.message})`); return null; }));
+  const d = await decor.get(name); if (!d) return null; const root = new THREE.Group(); root.add(d.inner.clone(true)); return { root, size: d.size };
 }
 /** Stretches a kit piece to size [w,h,d] (0 = keep proportion) and stands it at pos. */
 export function kitMesh(piece, pos, size, rotY = 0) {

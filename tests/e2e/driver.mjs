@@ -12,7 +12,7 @@ export async function open({ width = 1280, height = 720, query = '', save, url =
   await page.addInitScript((s) => { if (!sessionStorage.seeded) { sessionStorage.seeded = 1; localStorage.setItem('wrap-happens.settings', JSON.stringify({ quality: 'medium' })); if (s) localStorage.setItem('wrap-happens.save', JSON.stringify(s)); } }, save);
   if (block) await page.route(block, (r) => r.abort());
   await page.goto(url + query);
-  const dev = url === URL_ && !process.env.WH_PROD; if (dev) { for (let i = 0; !(await page.evaluate(`!!window.__WH && ${block ? 'true' : '__WH.models().length === 7'}`)); i++) { if (errors.length || i > 200) { await browser.close(); throw new Error('Did not start: ' + (errors[0] || 'timeout')); } await page.waitForTimeout(150); } await page.evaluate('__WH.game.keepRunning = true; __WH.lazy()'); }
+  const dev = url === URL_ && !process.env.WH_PROD; if (dev) { for (let i = 0; !(await page.evaluate(`!!window.__WH && ${block ? 'true' : '__WH.models().length === 8 && __WH.game.workshop.crew.ready'}`)); i++) { if (errors.length || i > 200) { await browser.close(); throw new Error('Did not start: ' + (errors[0] || 'timeout')); } await page.waitForTimeout(150); } await page.evaluate('__WH.game.keepRunning = true; __WH.lazy()'); }
   const t = {
     browser, page, errors, ev: (f, a) => page.evaluate(f, a), run: (s) => page.evaluate((x) => __WH.run(x), s), shot: async (n) => { if (dev) await page.evaluate('__WH.draw()'); await page.screenshot({ path: `${OUT}${n}.png` }); },
     at: (o) => page.evaluate((x) => __WH.screen(x), o),

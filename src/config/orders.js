@@ -1,6 +1,7 @@
 // Order tickets: what the customer thinks they ordered.
 export const KIDS = ['Emily', 'Noah', 'Priya', 'Mateo', 'Freya', 'Kofi', 'Yuki', 'Lucía', 'Oskar', 'Amara', 'Theo', 'Ingrid', 'Ravi', 'Chloe', 'Dmitri', 'Nia', 'Hugo', 'Saoirse', 'Tomás', 'Wren', 'Uncle Gary', 'Grandma Ruth', 'The Mayor'];
 export const ORDERS = {
+  teddy: [['One teddy bear', 'It is just a teddy bear'], ['Somebody to hug', 'Already agreed to it'], ['A quiet friend', 'Honestly, no catch']],
   frog: [['One calm desk companion', 'Sits very still'], ['A prince (some assembly)', 'Kissing at own risk']],
   basketball: [['One round thing', 'Already inflated, sorry'], ['A ball that listens', 'It does not']],
   robot: [['A helpful little helper', 'Knows one direction'], ['Desk robot, obedient', 'Do not wind']],

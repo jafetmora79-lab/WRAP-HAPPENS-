@@ -11,12 +11,14 @@ export const PROFILES = {
   roll: { stages: [['roll', ['O']], ['twist', ['TL', 'TR']]] },
   tall: { stages: [['sides', ['L', 'R']], ['neck', ['T']]] },
   wide: { stages: [['sides', ['L', 'R']], ['ends', ['F', 'B']]] },
+  soft: { stages: [['sides', ['L', 'R']], ['neck', ['T']]] },
   strips: { stages: [['strips', ['S0', 'S1', 'S2', 'S3']]] },
   crate: { stages: [['lid', ['cL', 'cR', 'cF', 'cB']], ['sides', ['L', 'R']]] },
 };
 export const OPPOSITE = { L: 'R', R: 'L', F: 'B', B: 'F', cL: 'cR', cR: 'cL', cF: 'cB', cB: 'cF', G0: 'G2', G2: 'G0', G1: 'G3', G3: 'G1', TL: 'TR', TR: 'TL', S0: 'S1', S1: 'S0', S2: 'S3', S3: 'S2' };
 const I = Infinity;
 export const HANDLING = {
+  teddy: { wrap: 'soft', fit: [0.45, 1.06, 0.36], body: { r: 0.38, m: 0.8 }, restless: I },
   cat: { wrap: 'crate', fit: [0.56, 0.62, 0.46], body: { r: 0.44, m: 1.3 }, struggle: 2.8, rage: 3.6 },
   goose: { wrap: 'crate', fit: [0.44, 0.86, 0.46], body: { r: 0.32, m: 1.1 }, struggle: 2.6, rage: 3.4 },
   frog: { wrap: 'crate', fit: [0.44, 0.42, 0.4], vents: true, body: { r: 0.32, m: 0.6 }, struggle: 2.2, rage: 2.2 },

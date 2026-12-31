@@ -1,7 +1,7 @@
 // quota / time are tuned with `npm run test:sim` (tests/balance.mjs).
 export const NIGHTS = [
   { date: 'December 20', title: 'First Day on the Job', quota: 8, time: 180, bench: 2, interval: 3.4, hazards: 1, modifiers: 0, maxMods: 0, events: [],
-    unlocks: ['cat', 'cactus', 'basketball'] },
+    unlocks: ['teddy', 'cat', 'cactus', 'basketball'] },
   { date: 'December 21', title: 'Things Are Moving', quota: 10, time: 180, bench: 3, interval: 3.0, hazards: 1, modifiers: 0.16, maxMods: 1, events: ['golden'],
     unlocks: ['frog', 'robot', 'pufferfish'] },
   { date: 'December 22', title: 'Workplace Hazards', quota: 13, time: 210, bench: 3, interval: 2.6, hazards: 2, modifiers: 0.24, maxMods: 1, events: ['golden', 'double', 'flicker', 'rush'],

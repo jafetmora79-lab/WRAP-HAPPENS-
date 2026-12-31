@@ -8,6 +8,9 @@
     "second-hand": {
       "repository": "jafetmora79-lab/second-hand",
       "branch": "main"
+    },
+    "meshy": {
+      "note": "Models generated with Meshy by the author and supplied for this game"
     }
   },
   "assets": [
@@ -16,12 +19,6 @@
       "source": "timberlane",
       "path": "assets/house_kit/HK_furnace.glb",
       "usage": "Iron stove on the back wall, with its fire glow"
-    },
-    {
-      "file": "HK_barrel_crate.glb",
-      "source": "timberlane",
-      "path": "assets/house_kit/HK_barrel_crate.glb",
-      "usage": "Barrels and crates in the corners"
     },
     {
       "file": "HK_lantern.glb",
@@ -76,6 +73,42 @@
       "source": "second-hand",
       "path": "assets/shop/rug.png",
       "usage": "Rug on the workshop floor"
+    },
+    {
+      "file": "christmas_tree.glb",
+      "source": "meshy",
+      "path": "christmas_tree.glb",
+      "usage": "The tree on the raised deck; bulbs and presents are added in src/view/scenery.js"
+    },
+    {
+      "file": "gift_sack.glb",
+      "source": "meshy",
+      "path": "gift_sack.glb",
+      "usage": "Santa's sack by the outgoing chute"
+    },
+    {
+      "file": "rocking_horse.glb",
+      "source": "meshy",
+      "path": "rocking_horse.glb",
+      "usage": "Rocks on its runners in the toy corner"
+    },
+    {
+      "file": "nutcracker.glb",
+      "source": "meshy",
+      "path": "nutcracker.glb",
+      "usage": "One large by the paper stand, two small on the window sills"
+    },
+    {
+      "file": "wreath.glb",
+      "source": "meshy",
+      "path": "wreath.glb",
+      "usage": "On the door"
+    },
+    {
+      "file": "toy_train.glb",
+      "source": "meshy",
+      "path": "toy_train.glb",
+      "usage": "Circles the tree"
     }
   ],
   "ported_code": [

@@ -27,7 +27,7 @@ export class StationView {
   release() { const p = this.pkg; this.pkg = group(this.root); const had = this.parcel; this.reset(); if (!had) { p.removeFromParent(); return null; } return p; }
   /** Packs the present down so nothing pokes through. Returns { scale, y, lie }. */
   fit(size) {
-    const p = this.parcel; if (!p) return null; const { w, h, d } = this.dim, crate = p.crate, roll = p.wrap === 'roll', k = roll ? 1 : this.cover, m = crate ? 0.86 : p.wrap === 'tall' ? 0.78 : 0.92, s = [size.x, size.y, size.z];
+    const p = this.parcel; if (!p) return null; const { w, h, d } = this.dim, crate = p.crate, roll = p.wrap === 'roll', k = roll ? 1 : this.cover, m = crate ? 0.86 : p.wrap === 'tall' ? 0.78 : p.wrap === 'soft' ? 0.86 : 0.92, s = [size.x, size.y, size.z];
     if (roll) return { scale: [Math.min(1, (d * 0.9) / s[0]), Math.min(1, (w * 0.97) / s[1]), Math.min(1, (d * 0.9) / s[2])], y: 0.03 + d / 2, lie: true };
     if (crate) { const q = Math.min(1, (w * m) / s[0], (d * m) / s[2]); return { scale: [q, lerp(q, Math.min(q, (h * 0.92) / s[1]), this.lid), q], y: 0.06 + this.rise, lie: false }; }
     const round = p.wrap === 'round' ? 1.03 : p.wrap === 'wide' ? 0.9 : p.wrap === 'box' ? 0.92 : 1; return { scale: [lerp(1, Math.min(1, (w * m * round) / s[0]), k), lerp(1, Math.min(1, (h * 0.93 * round) / s[1]), k), lerp(1, Math.min(1, (d * m * round) / s[2]), k)], y: 0.03, lie: false, tuck: k };

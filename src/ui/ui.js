@@ -23,12 +23,18 @@ export class UI {
       <button class="pausebtn" aria-label="Pause"><i></i><i></i></button>
       <div class="banner" aria-live="polite"></div><div class="ticket" hidden></div><div class="hint"></div>
       <div class="coach" hidden><p></p><button class="link">Skip the lesson</button></div><svg class="demo" hidden><path/><circle class="to" r="26"/><circle class="tap" r="8"/><g class="hand"><path d="M-4 0c-3 0-5 2-5 5v17l-4-4c-3-3-7 0-5 4l8 15c2 4 5 6 10 6h5c7 0 11-5 11-11V17c0-5-7-5-7-1 0-5-7-5-7-1 0-5-6-5-6 0V5c0-3-2-5-5-5z"/></g></svg></div>`);
-    this.floats = h('<div class="floats" aria-hidden="true"></div>'); this.layer = h('<div class="layer"></div>'); root.append(this.hud, this.floats, this.layer);
+    this.floats = h('<div class="floats" aria-hidden="true"></div>'); this.layer = h('<div class="layer"></div>'); this.speech = h('<div class="speech" role="status" hidden><p></p></div>'); root.append(this.hud, this.floats, this.speech, this.layer);
     this.$ = (s) => this.hud.querySelector(s); this.$('.finish').onclick = () => on.finish(); this.$('.pausebtn').onclick = () => on.pause(); this.$('.coach .link').onclick = () => on.skip();
     root.addEventListener('pointerover', (e) => { const b = e.target.closest('button'); if (b && b !== this.lastHover) on.sound('hover'); this.lastHover = b; }); root.addEventListener('click', (e) => { if (e.target.closest('button') && !e.target.closest('.buy')) on.sound('click'); });
     this.fly = 0;
   }
   float(p, text, cls = '') { if (!text) return; const e = h(`<span class="float ${cls}">${cls.startsWith('coin') ? coin : ''}${text}</span>`); if (cls === 'coin perfect') e.append(h('<em>Perfect!</em>')); e.style.left = `${Math.max(70, Math.min(innerWidth - 70, p.x))}px`; e.style.top = `${Math.max(90, p.y)}px`; this.floats.append(e); setTimeout(() => e.remove(), 1300); if (this.floats.children.length > 14) this.floats.firstChild.remove(); }
+
+  /** A short remark in a bubble pinned to whoever says it. It never takes the pointer. */
+  say(text, at, ms = 3200) { const s = this.speech; s.firstChild.textContent = text; s.hidden = false; this.speaker = at; this.follow(); s.firstChild.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'cubic-bezier(.2,1.4,.4,1)' }); clearTimeout(this.sayEnd); this.sayEnd = setTimeout(() => this.hush(), ms); }
+  hush() { this.speech.hidden = true; this.speaker = null; }
+  follow() { if (!this.speaker) return; const p = this.speaker(), w = this.speech.firstChild.offsetWidth / 2 + 10; this.speech.style.transform = `translate(${Math.max(w, p.x).toFixed(1)}px, ${Math.max(150, p.y).toFixed(1)}px)`; }
+  finale(skip) { const el = h('<div class="finale"><h2>Merry Christmas!</h2><button class="btn" data-focus>Skip</button></div>'); el.onclick = skip; this.show('finale', el); }
 
   // -------------------------------------------------------------- playing
   startHud(s) {
@@ -82,7 +88,7 @@ export class UI {
   }
   summary(r, fresh, icon, save, next) {
     const ok = r.success, line = r.endless ? 'The bell always wins in the end.' : ok ? ['The cat has requested a transfer.', 'Santa nodded. Once.', 'Nobody lost a finger you can prove.', 'The incident board has been wiped.', 'Christmas is technically on schedule.'][r.night - 1] : 'You keep the coins and the machines. Santa quietly trims the quota.';
-    const el = h(`<div class="veil"><div class="sheet report"><small>Shift report${r.endless ? '' : `, ${NIGHTS[r.night - 1].date}`}</small><h2>${r.endless ? `${r.delivered} presents` : ok ? 'Quota met' : 'Quota missed'}</h2><div class="stamp ${ok ? 'ok' : 'no'}">${r.endless ? 'Overtime' : ok ? 'Approved' : 'Try again'}</div><p>${line}</p>
+    const el = h(`<div class="veil side"><div class="sheet report"><small>Shift report${r.endless ? '' : `, ${NIGHTS[r.night - 1].date}`}</small><h2>${r.endless ? `${r.delivered} presents` : ok ? 'Quota met' : 'Quota missed'}</h2><div class="stamp ${ok ? 'ok' : 'no'}">${r.endless ? 'Overtime' : ok ? 'Approved' : 'Try again'}</div><p>${line}</p>
       <dl><div><dt>Delivered</dt><dd>${r.delivered}${r.endless ? '' : ` of ${r.quota}`}</dd></div><div><dt>Perfect wraps</dt><dd>${r.perfect}</dd></div><div><dt>Best combo</dt><dd>${r.maxCombo}</dd></div><div><dt>Escapes</dt><dd>${r.escapes}</dd></div><div class="sum"><dt>Coins earned</dt><dd>${coin}${num(r.coins)}</dd></div></dl>
       ${fresh.length ? `<div class="arrivals"><small>Added to the Naughty List</small><ul>${fresh.map((id) => `<li><img src="${icon(id)}" alt=""><b>${GIFTS[id].name}</b></li>`).join('')}</ul></div>` : ''}<div class="row"><button class="btn red big" data-a="next" data-focus>${next}</button></div></div></div>`);
     this.bind(this.show('summary', el), { next: this.on.afterSummary });
@@ -99,7 +105,7 @@ export class UI {
   /** Santa's Naughty List. `preview(id, canvas)` keeps a turning model on the canvas. */
   list(save, icon, back) {
     const rec = (id) => save?.gifts[id] || giftRecord({ gifts: {} }, id), seen = GIFT_IDS.filter((id) => rec(id).seen); let cur = this.cur && rec(this.cur).seen ? this.cur : seen[0];
-    const el = h(`<div class="veil"><div class="ledger"><header><h2>Santa's Naughty List</h2><small>${seen.length} of 15 identified</small></header><div class="cols"><div class="grid">${GIFT_IDS.map((id) => `<button data-a="pick" data-id="${id}" class="${rec(id).seen ? '' : 'unknown'}" ${rec(id).seen ? '' : 'disabled'} aria-label="${rec(id).seen ? GIFTS[id].name : 'Unknown present'}"><img src="${icon(id, !rec(id).seen)}" alt=""></button>`).join('')}</div><section class="entry"></section></div><footer><button class="btn red" data-a="back" data-focus>Close the book</button></footer></div></div>`);
+    const el = h(`<div class="veil"><div class="ledger"><header><h2>Santa's Naughty List</h2><small>${seen.length} of ${GIFT_IDS.length} identified</small></header><div class="cols"><div class="grid">${GIFT_IDS.map((id) => `<button data-a="pick" data-id="${id}" class="${rec(id).seen ? '' : 'unknown'}" ${rec(id).seen ? '' : 'disabled'} aria-label="${rec(id).seen ? GIFTS[id].name : 'Unknown present'}"><img src="${icon(id, !rec(id).seen)}" alt=""></button>`).join('')}</div><section class="entry"></section></div><footer><button class="btn red" data-a="back" data-focus>Close the book</button></footer></div></div>`);
     const paint = () => {
       const box = el.querySelector('.entry'); el.querySelectorAll('.grid button').forEach((b) => b.classList.toggle('on', b.dataset.id === cur));
       if (!cur) { box.innerHTML = '<p class="empty">Nobody here yet. Work a shift and the names will write themselves.</p>'; this.on.preview(null); return; }

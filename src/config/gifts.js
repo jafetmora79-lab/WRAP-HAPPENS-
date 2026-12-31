@@ -11,6 +11,9 @@ export const TOOLS = {
 };
 
 export const GIFTS = {
+  teddy: { name: 'The Teddy Bear', family: 'calm', behavior: 'still', method: 'none', difficulty: 'easy', night: 1, model: 'teddy', size: 0.98, audio: 'squeak', reward: 6, tame: true, weight: 0.7,
+    params: {}, threat: 'Suspiciously low', counter: 'None needed',
+    text: 'The only employee here who understands the assignment.', hint: 'Pick it up and carry it to the mat' },
   frog: { name: 'Hyperactive Frog', family: 'moving', behavior: 'moving', method: 'strap', difficulty: 'easy', night: 2, model: 'frog', size: 0.92, audio: 'ribbit',
     params: { mode: 'hop', speed: 1, interval: 1.25, escapeAfter: 15 }, threat: 'Moderate', counter: 'Restraint strap',
     text: 'Reaches top speed in every direction except the one you want.', hint: 'Grab a strap and catch it between jumps' },
